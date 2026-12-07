@@ -3,27 +3,9 @@ import { fmtBRL } from '@/lib/format';
 import {
   ROTULO_RECOMENDACAO,
   fraseOrcamento,
-  type Orcamento,
   type Recomendacao,
 } from '@/lib/orcamento';
 import { avisoDistribuicao, type OrcamentoPorCategoria } from '@/lib/orcamento-categorias';
-
-/**
- * Indicador de ritmo de gasto contra o investimento mensal do cliente.
- *
- * Server Component sem estado: recebe o orçamento já avaliado por
- * `lib/db/orcamento.ts` e só desenha. O mês é o do período escolhido na
- * tela, não o corrente — quem filtra agosto quer ver agosto — mas a
- * comparação continua sendo de mês inteiro contra mês inteiro: confrontar
- * um teto mensal com o gasto de sete dias não diria nada.
- *
- * Ele recomenda, não age: subir ou descer verba de anúncio é decisão de
- * quem gerencia a conta, e o botão para isso continua sendo o da Meta.
- *
- * O percentual ao lado do rótulo é de consumo do investimento, não de ajuste. Vem
- * escrito "% do investimento" porque "Aumentar · 4%" se lia como uma ordem de
- * subir 4%, enquanto a frase logo abaixo pedia quase o dobro da diária.
- */
 
 /**
  * Cor da faixa por recomendação. Verde = no alvo, âmbar = ajuste, vermelho = estouro.
@@ -31,7 +13,7 @@ import { avisoDistribuicao, type OrcamentoPorCategoria } from '@/lib/orcamento-c
  * Só a cor mora aqui; o rótulo vem de `lib/orcamento` porque o PDF usa a
  * mesma palavra e as duas não podem divergir.
  */
-const TONS: Record<Recomendacao, { barra: string; texto: string; rotulo: string }> = {
+export const TONS: Record<Recomendacao, { barra: string; texto: string; rotulo: string }> = {
   aumentar: { barra: 'bg-blue-500', texto: 'text-blue-500', rotulo: ROTULO_RECOMENDACAO.aumentar },
   reduzir: { barra: 'bg-amber-500', texto: 'text-amber-500', rotulo: ROTULO_RECOMENDACAO.reduzir },
   manter: {
@@ -51,58 +33,6 @@ const TONS: Record<Recomendacao, { barra: string; texto: string; rotulo: string 
     rotulo: ROTULO_RECOMENDACAO.indefinido,
   },
 };
-
-export function OrcamentoMensal({ orcamento }: { orcamento: Orcamento }) {
-  const tom = TONS[orcamento.recomendacao];
-  // A barra trava em 100% porque acima disso ela não distingue mais nada;
-  // o quanto passou está dito em reais na frase.
-  const largura = Math.min(Math.round(orcamento.consumo * 100), 100);
-  const pct = Math.round(orcamento.consumo * 100);
-
-  return (
-    <Card
-      titulo={`Orçamento de ${orcamento.mesRotulo}`}
-      descricao={
-        orcamento.fechado
-          ? 'Gasto em campanhas no mês, contra o investimento combinado.'
-          : `Gasto do mês inteiro contra o investimento combinado, não o do período da tela. Dia ${orcamento.diasDecorridos} de ${orcamento.diasNoMes}.`
-      }
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <span className="text-lg font-medium tabular-nums">
-          {fmtBRL(orcamento.gasto)}
-          <span className="text-sm font-normal text-[var(--text-tertiary)]">
-            {' '}
-            de {orcamento.investimento > 0 ? fmtBRL(orcamento.investimento) : '-'}
-          </span>
-        </span>
-        <span className={`text-xs font-medium ${tom.texto}`}>
-          {tom.rotulo}
-          {orcamento.investimento > 0 ? ` · ${pct}% do investimento` : ''}
-        </span>
-      </div>
-
-      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-field)]">
-        <div className={`h-full ${tom.barra}`} style={{ width: `${largura}%` }} />
-      </div>
-
-      <p className="mt-2 text-xs text-[var(--text-secondary)]">{fraseOrcamento(orcamento)}</p>
-
-      {orcamento.investimento > 0 ? (
-        <p className="mt-2 text-xs text-[var(--text-tertiary)] tabular-nums">
-          Diária dos dias fechados {fmtBRL(orcamento.diarioAtual)}
-          {orcamento.fechado ? null : (
-            <> · Projeção {fmtBRL(orcamento.projecao)} · Restam {fmtBRL(orcamento.restante)}</>
-          )}
-        </p>
-      ) : (
-        <p className="mt-2 text-xs text-[var(--text-tertiary)]">
-          O investimento mensal é cadastrado por cliente na área de administração.
-        </p>
-      )}
-    </Card>
-  );
-}
 
 /**
  * Quebra da verba do mês por categoria de campanha.
@@ -127,11 +57,12 @@ export function VerbaPorCategoria({
 }: {
   categorias: OrcamentoPorCategoria;
   mesRotulo: string;
-  cliente: string;
+  /** Omitido na própria tela de verba, onde o atalho não leva a lugar novo. */
+  cliente?: string;
   className?: string;
 }) {
   const aviso = avisoDistribuicao(categorias);
-  const gerir = `/app/${encodeURIComponent(cliente)}/campanhas/verba`;
+  const gerir = cliente ? `/app/${encodeURIComponent(cliente)}/campanhas/verba` : null;
 
   return (
     <Card
@@ -139,9 +70,11 @@ export function VerbaPorCategoria({
       descricao="Quanto cada frente de campanha combinou e quanto já gastou no mês."
       className={className}
       acessorio={
-        <a href={gerir} className="btn btn-secondary btn-sm">
-          Gerenciar categorias
-        </a>
+        gerir ? (
+          <a href={gerir} className="btn btn-secondary btn-sm">
+            Gerenciar categorias
+          </a>
+        ) : undefined
       }
     >
       {categorias.linhas.length === 0 ? (

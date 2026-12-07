@@ -452,3 +452,78 @@ export async function defineCategoriaDeCampanhas(
   );
   return r.affectedRows;
 }
+
+/*
+ * Verba aprovada mês a mês (`trakeamento_controle.monthly_budgets`, de
+ * `Banco de Dados/migracao_verba_mensal.sql`). `ad_accounts.monthly_fee`
+ * continua sendo o valor vigente; esta tabela guarda o que foi confirmado
+ * em cada mês. Sem a migração, o app funciona sem histórico.
+ */
+
+/** Anota o valor confirmado para o mês. Sem a tabela, não faz nada. */
+export async function registraVerbaDoMes(
+  clientDb: string,
+  mes: string,
+  valor: number | null,
+): Promise<void> {
+  const nome = sanitizaNomeBanco(clientDb);
+  if (!nome) throw new Error('Nome de banco de cliente inválido');
+
+  await new LacunasDeEsquema().ou(
+    execute(
+      `INSERT INTO trakeamento_controle.monthly_budgets (client_db_name, mes, valor)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE valor = VALUES(valor)`,
+      [nome, mes, valor],
+    ),
+    null,
+  );
+}
+
+/** Clientes com valor confirmado no mês, ou `null` sem a tabela. */
+export async function leMesesConfirmados(mes: string): Promise<Set<string> | null> {
+  const linhas = await new LacunasDeEsquema().ou(
+    query<{ client_db_name: string }>(
+      `SELECT client_db_name FROM trakeamento_controle.monthly_budgets WHERE mes = ?`,
+      [mes],
+    ),
+    null,
+  );
+  return linhas === null ? null : new Set(linhas.map((l) => l.client_db_name));
+}
+
+/** Verba registrada de cada mês do cliente, ou `null` sem a tabela. */
+export async function leVerbasMensais(
+  clientDb: string,
+): Promise<Map<string, number | null> | null> {
+  const nome = sanitizaNomeBanco(clientDb);
+  if (!nome) return null;
+
+  const linhas = await new LacunasDeEsquema().ou(
+    query<{ mes: string; valor: string | number | null }>(
+      `SELECT mes, valor FROM trakeamento_controle.monthly_budgets WHERE client_db_name = ?`,
+      [nome],
+    ),
+    null,
+  );
+  if (linhas === null) return null;
+  return new Map(linhas.map((l) => [l.mes, l.valor === null ? null : Number(l.valor)]));
+}
+
+/** Gasto das campanhas agrupado por mês "YYYY-MM", a partir de `desde`. */
+export async function gastoPorMes(
+  db: BancoCliente,
+  desde: string,
+): Promise<Map<string, number>> {
+  const linhas = await new LacunasDeEsquema().ou(
+    db.query<{ mes: string; total: string | number | null }>(
+      `SELECT DATE_FORMAT(\`date\`, '%Y-%m') AS mes, COALESCE(SUM(spend), 0) AS total
+         FROM ${db.tabela('meta_insights_daily')}
+        WHERE entity_level = 'campaign' AND \`date\` >= ?
+        GROUP BY mes`,
+      [`${desde}-01`],
+    ),
+    [],
+  );
+  return new Map(linhas.map((l) => [l.mes, Number(l.total) || 0]));
+}

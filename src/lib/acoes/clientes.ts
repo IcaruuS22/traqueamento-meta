@@ -18,7 +18,8 @@ import {
   salvaSubdominioKommo,
 } from '@/lib/db/cliente';
 import { apagaBancoDoCliente, criaBancoDoCliente } from '@/lib/db/provisiona';
-import { salvaInvestimentoMensal } from '@/lib/db/orcamento';
+import { registraVerbaDoMes, salvaInvestimentoMensal } from '@/lib/db/orcamento';
+import { hojeEmSaoPaulo } from '@/lib/db/painel-clientes';
 import { criaSite, faltaColunaRolagem, limpaCacheDeSites } from '@/lib/db/paginas-sites';
 import { lacunaDeEsquema } from '@/lib/db/pool';
 import { buscaConfigWhatsapp, salvaConfigWhatsapp } from '@/lib/db/whatsapp';
@@ -530,6 +531,7 @@ export async function acaoSalvarInvestimentoMensal(
 
   try {
     await salvaInvestimentoMensal(conta.client_db_name, investimento);
+    await registraVerbaDoMes(conta.client_db_name, hojeEmSaoPaulo().slice(0, 7), investimento);
   } catch (erro) {
     const lacuna = lacunaDeEsquema(erro);
     if (lacuna) {
@@ -551,8 +553,11 @@ export async function acaoSalvarInvestimentoMensal(
     detalhe: { monthly_fee: investimento },
   });
 
+  const base = `/app/${encodeURIComponent(conta.client_db_name)}`;
   revalidatePath('/admin/clientes');
-  revalidatePath(`/app/${encodeURIComponent(conta.client_db_name)}/visao-geral`);
+  revalidatePath('/app');
+  revalidatePath(`${base}/visao-geral`);
+  revalidatePath(`${base}/campanhas/verba`);
   return {
     sucesso:
       investimento === null

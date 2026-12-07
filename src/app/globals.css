@@ -427,41 +427,6 @@ select.filtro-campo {
 .nav-list > .nav-section-label:first-child {
   padding-top: 4px;
 }
-/* Cabecalho de secao sanfonada: mesma aparencia do rotulo comum, so que
-   clicavel. Herda font/cor de .nav-section-label para as duas nunca
-   divergirem visualmente. */
-.nav-section-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  text-align: left;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  padding: 18px 12px 6px;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.nav-section-toggle:hover {
-  color: var(--text-primary);
-}
-.nav-section-chevron {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  transition: transform 0.15s ease;
-}
-.nav-section-toggle.aberta .nav-section-chevron {
-  transform: rotate(180deg);
-}
-
 /* Administracao e Ajuda: presos ao pe da barra, fora do .nav-list que
    rola. A linha acima separa-os das secoes do cliente. */
 .nav-bottom {
@@ -470,16 +435,13 @@ select.filtro-campo {
   margin-top: 8px;
   flex-shrink: 0;
 }
-/* Cabecalho do cliente ativo: separa a navegacao global das abas do cliente
-   e diz de qual cliente sao as secoes abaixo (some no menu recolhido). */
+/* Seletor de cliente, acima do menu (some no menu recolhido). */
 .nav-client-divider {
-  margin-top: 18px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--border-default);
+  margin-top: 16px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  overflow: hidden;
+  gap: 4px;
+  flex-shrink: 0;
 }
 .nav-client-divider .nav-client-label {
   color: var(--text-tertiary);
@@ -487,15 +449,77 @@ select.filtro-campo {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
+  padding: 0 12px;
   white-space: nowrap;
 }
-.nav-client-divider .nav-client-name {
-  color: var(--text-primary);
-  font-size: 13.5px;
+.nav-client-select {
+  width: 100%;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Marca de cor de cada produto, no lugar do icone. */
+.nav-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--brand);
+}
+.nav-dot[data-produto='landing_page'] {
+  background: #8b5cf6;
+}
+.nav-dot[data-produto='whatsapp'] {
+  background: #22c55e;
+}
+.nav-list .nav-item {
+  text-decoration: none;
+}
+
+/* Abas da area, acima do conteudo. */
+.abas {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border-default);
+  margin-bottom: 16px;
+}
+.aba {
+  padding: 8px 14px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.aba:hover {
+  color: var(--text-primary);
+}
+.aba.ativa {
+  color: var(--brand);
+  border-bottom-color: var(--brand);
+  font-weight: 600;
+}
+.subabas {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.subaba {
+  padding: 4px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.subaba.ativa {
+  background: var(--brand-soft);
+  border-color: transparent;
+  color: var(--brand);
+  font-weight: 600;
 }
 .nav-item {
   display: flex;
@@ -644,7 +668,6 @@ select.filtro-campo {
 }
 .sidebar.sidebar-collapsed .brand-text,
 .sidebar.sidebar-collapsed .nav-section-label,
-.sidebar.sidebar-collapsed .nav-section-toggle,
 .sidebar.sidebar-collapsed .nav-client-divider,
 .sidebar.sidebar-collapsed .nav-item span,
 .sidebar.sidebar-collapsed .profile-text {
@@ -750,27 +773,6 @@ select.filtro-campo {
   z-index: 30;
   color: var(--text-secondary);
   font-size: 14px;
-}
-.profile-chip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--bg-field-on-canvas);
-  border-radius: 999px;
-  padding: 5px 6px 5px 12px;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-.profile-chip-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
-}
-.profile-chip-text span:first-child {
-  color: var(--text-primary);
-}
-.profile-chip-text span:last-child {
-  color: var(--text-tertiary);
 }
 .breadcrumb-bar {
   height: 40px;
@@ -1048,40 +1050,6 @@ select.filtro-campo {
 }
 
 /* ---------- Seletor de cliente ---------- */
-.client-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
-}
-.client-card {
-  background: var(--bg-raised);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-surface);
-  padding: 16px 18px;
-  cursor: pointer;
-  transition:
-    border-color 120ms ease-out,
-    background-color 120ms ease-out;
-  text-align: left;
-  display: block;
-}
-.client-card:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-sidebar);
-}
-.client-card .name {
-  font-size: 14.5px;
-  font-weight: 600;
-  margin: 0 0 6px;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-.client-card .meta {
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  margin: 2px 0;
-  overflow-wrap: anywhere;
-}
 .status-badge {
   display: inline-flex;
   align-items: center;
@@ -1788,6 +1756,7 @@ select.filtro-campo {
   }
   .sidebar .brand-text,
   .sidebar .nav-section-label,
+  .sidebar .nav-client-divider,
   .sidebar .nav-item span,
   .sidebar .profile-text {
     display: none;
@@ -1842,10 +1811,6 @@ select.filtro-campo {
     visibility: hidden;
   }
 
-  .header-actions .profile-chip .profile-chip-text,
-  .header-actions .profile-chip .btn {
-    display: none;
-  }
   .mobile-only {
     display: flex;
   }
@@ -1869,10 +1834,12 @@ select.filtro-campo {
   }
   .sidebar.sidebar-collapsed .brand-text,
   .sidebar.sidebar-collapsed .nav-section-label,
-  .sidebar.sidebar-collapsed .nav-section-toggle,
-  .sidebar.sidebar-collapsed .nav-item span,
+    .sidebar.sidebar-collapsed .nav-item span,
   .sidebar.sidebar-collapsed .profile-text {
     display: initial;
+  }
+  .sidebar.sidebar-collapsed .nav-client-divider {
+    display: flex;
   }
   .sidebar.sidebar-collapsed .brand-block {
     justify-content: flex-start;
@@ -2827,4 +2794,80 @@ select.filtro-campo {
 }
 .motivo-sem .etapa-fill {
   background: var(--border-default);
+}
+
+/* Verba do mês: card do Início, tela de verba e lista de clientes. */
+.verba-numeros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px;
+}
+.verba-numeros > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.verba-numeros strong {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.verba-rotulo {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.verba-barra {
+  position: relative;
+  margin-top: 12px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-field);
+}
+.verba-barra > div {
+  border-radius: var(--radius-pill);
+}
+.verba-barra > i {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--text-primary);
+}
+.verba-barra-curta {
+  width: 90px;
+  margin-top: 6px;
+  height: 6px;
+}
+.verba-barra-curta + .verba-rotulo {
+  margin-top: 6px;
+}
+.editor-verba-linha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.editor-verba-campo {
+  width: 110px !important;
+}
+.editor-verba-nota {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.tabela-clientes td {
+  vertical-align: middle;
+}
+.lista-atencao li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-default);
+  font-size: 14px;
+}
+.lista-atencao li:last-child {
+  border-bottom: 0;
 }

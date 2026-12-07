@@ -1,8 +1,13 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { requireClientAccessPagina } from '@/lib/auth/guard';
 import { buscaMetricas, primeiroLeadEm, type Metricas } from '@/lib/db/metricas';
 import { visibilidadeMetricas } from '@/lib/db/prefs';
-import { buscaOrcamentoDoMes, type OrcamentoDoMes } from '@/lib/db/orcamento';
+import type { BancoCliente } from '@/lib/db/cliente';
+import { buscaOrcamentoDoMes, leMesesConfirmados } from '@/lib/db/orcamento';
+import { hojeEmSaoPaulo, leSinais } from '@/lib/db/painel-clientes';
+import type { Orcamento } from '@/lib/orcamento';
+import { alertasDoCliente, textoDiaria, type AlertaCliente } from '@/lib/situacao-cliente';
 import {
   resolvePeriodo,
   preencheDias,
@@ -30,13 +35,14 @@ import { ListaLeads } from '@/components/lista-leads';
 import { SeletorMetricas } from '@/components/seletor-metricas';
 import { BotoesMeta } from '@/components/botoes-meta';
 import { ExportarPdf } from '@/components/exportar-pdf';
-import { OrcamentoMensal, VerbaPorCategoria } from '@/components/orcamento-mensal';
+import { CartaoVerba } from '@/components/cartao-verba';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'Visão geral | Trakeamento' };
+export const metadata: Metadata = { title: 'Início | Trakeamento' };
 
 /**
- * Visão geral do cliente — porte da aba "Métricas Gerais" do painel.
+ * Início do cliente (todos os canais) e "Resultados" de Formulários e
+ * WhatsApp (`?channel=`).
  *
  * Server Component que consulta o MySQL direto, sem passar por uma rota
  * `/api` intermediária: o painel antigo precisava do fetch porque o HTML
@@ -111,6 +117,79 @@ function rotuloGrafico(range: string, periodo: Parameters<typeof rotuloPeriodo>[
   return rotuloPeriodo(periodo).toLowerCase();
 }
 
+const TITULOS: Record<Canal, { titulo: string; descricao: string }> = {
+  geral: { titulo: 'Início', descricao: 'Verba do mês, o que precisa de ação e os resultados.' },
+  form: {
+    titulo: 'Resultados dos Formulários',
+    descricao: 'Leads de formulário instantâneo e eventos enviados para a Meta.',
+  },
+  whatsapp: {
+    titulo: 'Resultados do WhatsApp',
+    descricao: 'Leads de WhatsApp e eventos enviados para a Meta.',
+  },
+};
+
+/** Verba do mês corrente e os sinais de problema do cliente. */
+async function buscaVerbaDoInicio(clientDb: string, db: BancoCliente) {
+  const hoje = hojeEmSaoPaulo();
+  const [{ orcamento }, confirmados, sinais] = await Promise.all([
+    buscaOrcamentoDoMes(clientDb, db, null),
+    leMesesConfirmados(hoje.slice(0, 7)),
+    leSinais(db, hoje),
+  ]);
+  return {
+    orcamento,
+    aConfirmar:
+      orcamento.investimento > 0 && confirmados !== null && !confirmados.has(clientDb),
+    // A falta de tabela já tem aviso próprio no corpo da tela.
+    alertas: alertasDoCliente({ ...sinais, lacunas: [] }),
+  };
+}
+
+function PrecisaDeAtencao({
+  cliente,
+  orcamento,
+  alertas,
+}: {
+  cliente: string;
+  orcamento: Orcamento;
+  alertas: AlertaCliente[];
+}) {
+  const base = `/app/${encodeURIComponent(cliente)}`;
+  const itens = alertas.map((a) => ({ ...a }));
+  const { recomendacao, investimento } = orcamento;
+  if (investimento <= 0) {
+    itens.push({ tom: 'aviso', texto: 'Verba do mês sem valor aprovado', destino: 'campanhas/verba' });
+  } else if (['aumentar', 'reduzir', 'estourado'].includes(recomendacao)) {
+    itens.push({
+      tom: recomendacao === 'estourado' ? 'erro' : 'aviso',
+      texto: `Ajustar diária: ${textoDiaria(orcamento)}`,
+      destino: 'campanhas/verba',
+    });
+  }
+
+  return (
+    <Card titulo="Precisa de atenção" className="mt-4 mb-4">
+      {itens.length === 0 ? (
+        <p className="text-sm text-emerald-500">Tudo certo: verba no ritmo e nenhuma falha.</p>
+      ) : (
+        <ul className="lista-atencao">
+          {itens.map((i) => (
+            <li key={i.texto}>
+              <span className={i.tom === 'erro' ? 'text-red-500' : 'text-amber-500'}>
+                {i.texto}
+              </span>
+              <Link href={`${base}/${i.destino}`} className="btn btn-secondary btn-sm">
+                Resolver
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 export default async function PaginaVisaoGeral({
   params,
   searchParams,
@@ -123,16 +202,15 @@ export default async function PaginaVisaoGeral({
 
   // A checagem se repete aqui mesmo já existindo no layout: no Next,
   // layout e página são renderizados de forma independente.
-  const { conta, db } = await requireClientAccessPagina(decodeURIComponent(cliente));
+  const { usuario, conta, db } = await requireClientAccessPagina(decodeURIComponent(cliente));
 
   const um = (chave: string) => {
     const v = busca[chave];
     return Array.isArray(v) ? v[0] : v;
   };
 
-  // O canal vem da URL: o menu lateral tem uma entrada de "Métricas" em
-  // Geral, outra em Formulários e outra em WhatsApp, e as três caem
-  // nesta mesma rota — exatamente como as três abas do painel.
+  // O canal vem da URL: Início, Resultados dos Formulários e Resultados
+  // do WhatsApp caem nesta mesma rota.
   const canalBruto = String(um('channel') ?? 'geral').toLowerCase();
   const canal: Canal = (CANAIS as readonly string[]).includes(canalBruto)
     ? (canalBruto as Canal)
@@ -150,13 +228,11 @@ export default async function PaginaVisaoGeral({
   // entre si, então vão juntas em vez de em série. As métricas ficam
   // resolvidas antes do JSX — o corpo é um Server Component síncrono que só
   // recebe os dados prontos, sem promise cruzando fronteira de componente.
-  const [metricas, visiveis, minimo, orcamento] = await Promise.all([
+  const [metricas, visiveis, minimo, verba] = await Promise.all([
     buscaMetricas(db, periodo),
     visibilidadeMetricas(conta.client_db_name),
     primeiroLeadEm(db),
-    // O mês do período escolhido, e não o período em si: o investimento é mensal,
-    // e compará-lo com o gasto de sete dias não diria nada.
-    buscaOrcamentoDoMes(conta.client_db_name, db, periodo.fimSec),
+    canal === 'geral' ? buscaVerbaDoInicio(conta.client_db_name, db) : null,
   ]);
 
   // Período e canal acompanham a paginação de "Últimos leads"; o resto da
@@ -170,8 +246,8 @@ export default async function PaginaVisaoGeral({
   return (
     <>
       <PageHero
-        titulo="Métricas Gerais"
-        descricao="Visão geral dos leads e eventos enviados para a Meta CAPI."
+        titulo={TITULOS[canal].titulo}
+        descricao={TITULOS[canal].descricao}
         acoes={
           <>
             <SeletorPeriodo minimo={minimo} />
@@ -186,9 +262,26 @@ export default async function PaginaVisaoGeral({
         }
       />
 
+      {verba ? (
+        <>
+          <CartaoVerba
+            orcamento={verba.orcamento}
+            banco={conta.client_db_name}
+            nome={conta.account_name}
+            admin={usuario.papel === 'admin'}
+            aConfirmar={verba.aConfirmar}
+            linkAjuste={`/app/${encodeURIComponent(conta.client_db_name)}/campanhas/verba`}
+          />
+          <PrecisaDeAtencao
+            cliente={conta.client_db_name}
+            orcamento={verba.orcamento}
+            alertas={verba.alertas}
+          />
+        </>
+      ) : null}
+
       <CorpoMetricas
         metricas={metricas}
-        orcamento={orcamento}
         periodo={periodo}
         visiveis={visiveis}
         cliente={conta.client_db_name}
@@ -207,14 +300,12 @@ export default async function PaginaVisaoGeral({
  */
 function CorpoMetricas({
   metricas,
-  orcamento,
   periodo,
   visiveis,
   cliente,
   qsLeads,
 }: {
   metricas: Metricas;
-  orcamento: OrcamentoDoMes;
   periodo: ReturnType<typeof resolvePeriodo>;
   visiveis: Map<string, boolean>;
   cliente: string;
@@ -264,20 +355,9 @@ function CorpoMetricas({
         </Card>
       </div>
 
-      <div className="panel-grid mt-4">
-        <OrcamentoMensal orcamento={orcamento.orcamento} />
-
-        <Card titulo="Tempo médio entre etapas">
-          <TempoEntreEtapas itens={metricas.tempo_medio_entre_etapas} />
-        </Card>
-      </div>
-
-      <VerbaPorCategoria
-        categorias={orcamento.categorias}
-        mesRotulo={orcamento.orcamento.mesRotulo}
-        cliente={cliente}
-        className="mt-4"
-      />
+      <Card titulo="Tempo médio entre etapas" className="mt-4">
+        <TempoEntreEtapas itens={metricas.tempo_medio_entre_etapas} />
+      </Card>
 
       <Card
         titulo="Motivos de perda"

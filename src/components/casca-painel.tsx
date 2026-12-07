@@ -2,45 +2,39 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { acaoLogout } from '@/lib/auth/actions';
 import type { SessaoUsuario } from '@/lib/auth/guard';
-import { Icones, IconesNav } from '@/components/icones';
+import { IconesNav } from '@/components/icones';
 import { PRODUTOS, type Produto } from '@/lib/produtos';
+import {
+  areasDoCliente,
+  destinoNaTroca,
+  hrefDestino,
+  localizaTela,
+  type Area,
+  type Destino,
+  type IdArea,
+} from '@/lib/navegacao';
 
 /**
  * Casca do app: menu lateral, barra superior e trilha de navegação.
  *
- * É a transcrição da casca de `painel-admin.html` — mesmas seções, mesmos
- * rótulos, mesmas medidas. O painel era uma página só que trocava de aba;
- * aqui cada aba virou rota, então o "estado da aba" vem do pathname em vez
- * de uma variável.
+ * O menu lateral lista as áreas do cliente; o que cada área contém aparece
+ * como abas acima do conteúdo. O mapa das duas coisas está em
+ * `lib/navegacao`, e o "estado da aba" vem do pathname.
  */
 
 export type ClienteMenu = {
   client_db_name: string;
   account_name: string;
   /**
-   * Produtos contratados. Decide quais seções aparecem no menu: cliente
+   * Produtos contratados. Decide quais áreas aparecem no menu: cliente
    * só de WhatsApp não vê Formulários nem Página de vendas. `null` quando
    * a lista não pôde ser lida — aí o menu mostra tudo, em vez de esconder
    * telas que o cliente usa.
    */
   produtos: Produto[] | null;
-};
-
-type ItemNav = {
-  href: string;
-  rotulo: string;
-  icone: (p?: { className?: string }) => React.ReactElement;
-  /** Só marca ativo quando o pathname E o canal batem (abas de métricas). */
-  canal?: 'form' | 'whatsapp' | 'geral';
-};
-type SecaoNav = {
-  titulo: string;
-  itens: ItemNav[];
-  /** Seção que abre e fecha ao clicar no título (Formulários, WhatsApp). */
-  sanfona?: boolean;
 };
 
 const TEMA_KEY = 'painel_theme';
@@ -53,125 +47,13 @@ function iniciais(nome: string): string {
   return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
 }
 
-/**
- * Seções do cliente, na mesma ordem e com os mesmos rótulos do menu do
- * painel. As três abas de métricas do painel (Geral / Formulários /
- * WhatsApp) apontam para a mesma rota com `channel` diferente, que é como
- * o app já separa os canais.
- *
- * Cada produto tem a sua seção, e só entram as dos produtos do cliente.
- * A Configuração da Página de vendas é só do administrador: é nela que
- * aparece o token do webhook de compra.
- */
-function secoesDoCliente(cliente: string, produtos: readonly Produto[], admin: boolean): SecaoNav[] {
-  const base = `/app/${encodeURIComponent(cliente)}`;
-  const secoes: (SecaoNav & { produto?: Produto })[] = [
-    {
-      titulo: 'Geral',
-      itens: [
-        {
-          href: `${base}/visao-geral`,
-          rotulo: 'Métricas Gerais',
-          icone: IconesNav.metricas,
-          canal: 'geral',
-        },
-        { href: `${base}/campanhas`, rotulo: 'Campanhas', icone: IconesNav.campanhas },
-        {
-          href: `${base}/campanhas/verba`,
-          rotulo: 'Verba por categoria',
-          icone: IconesNav.verba,
-        },
-        {
-          href: `${base}/rastreamento`,
-          rotulo: 'Rastreamento',
-          icone: IconesNav.rastreamento,
-        },
-      ],
-    },
-    {
-      titulo: 'Página de vendas',
-      sanfona: true,
-      produto: 'landing_page',
-      itens: [
-        { href: `${base}/paginas`, rotulo: 'Métricas', icone: IconesNav.metricas },
-        {
-          href: `${base}/paginas/eventos`,
-          rotulo: 'Últimos Eventos',
-          icone: IconesNav.ultimosEventos,
-        },
-        ...(admin
-          ? [{ href: `${base}/paginas/config`, rotulo: 'Configuração', icone: IconesNav.paginas }]
-          : []),
-      ],
-    },
-    {
-      titulo: 'Formulários',
-      sanfona: true,
-      produto: 'formularios',
-      itens: [
-        {
-          href: `${base}/visao-geral?channel=form`,
-          rotulo: 'Métricas',
-          icone: IconesNav.metricas,
-          canal: 'form',
-        },
-        // São dois CRMs, um por canal, porque são dois funis: a etapa do
-        // lead de formulário é espelho do Kommo e o card não arrasta; a do
-        // contato de WhatsApp é do painel e arrasta. No mesmo quadro, as
-        // duas regras ficavam lado a lado sem nada dizendo qual valia onde.
-        { href: `${base}/formularios/crm`, rotulo: 'CRM', icone: IconesNav.kanban },
-        {
-          href: `${base}/formularios/config`,
-          rotulo: 'Configuração de Eventos',
-          icone: IconesNav.configEventos,
-        },
-        {
-          href: `${base}/formularios/eventos`,
-          rotulo: 'Últimos Eventos',
-          icone: IconesNav.ultimosEventos,
-        },
-        { href: `${base}/formularios/ia`, rotulo: 'Análise por IA', icone: IconesNav.ia },
-      ],
-    },
-    {
-      titulo: 'WhatsApp',
-      sanfona: true,
-      produto: 'whatsapp',
-      itens: [
-        // Ordem pedida: o dia a dia é a conversa, então ela vem primeiro.
-        // Conexão e cadastro de eventos são configuração, feita uma vez.
-        { href: `${base}/whatsapp/conversas`, rotulo: 'Conversas', icone: IconesNav.conversas },
-        { href: `${base}/whatsapp/crm`, rotulo: 'CRM', icone: IconesNav.kanban },
-        {
-          href: `${base}/visao-geral?channel=whatsapp`,
-          rotulo: 'Métricas',
-          icone: IconesNav.metricas,
-          canal: 'whatsapp',
-        },
-        { href: `${base}/whatsapp`, rotulo: 'Conexão', icone: IconesNav.whatsapp },
-        { href: `${base}/whatsapp/ia`, rotulo: 'Análise por IA', icone: IconesNav.ia },
-        {
-          href: `${base}/whatsapp/estagios`,
-          rotulo: 'Configuração de Eventos',
-          icone: IconesNav.configEventos,
-        },
-        {
-          href: `${base}/whatsapp/eventos`,
-          rotulo: 'Últimos Eventos',
-          icone: IconesNav.ultimosEventos,
-        },
-      ],
-    },
-  ];
-  return secoes
-    .filter((s) => !s.produto || produtos.includes(s.produto))
-    .map(({ produto: _produto, ...secao }) => {
-      void _produto;
-      return secao;
-    });
-}
+const ICONES_AREA: Partial<Record<IdArea, (p?: { className?: string }) => React.ReactElement>> =
+  {
+    inicio: IconesNav.metricas,
+    anuncios: IconesNav.campanhas,
+    leads: IconesNav.rastreamento,
+  };
 
-/** Rótulo da última migalha, equivalente ao `TAB_LABELS` do painel. */
 /**
  * Telas que ocupam a largura toda da janela, em vez dos 1360px do resto
  * do painel.
@@ -183,8 +65,7 @@ function secoesDoCliente(cliente: string, produtos: readonly Produto[], admin: b
  * leitura nenhuma: só empurra coluna para a rolagem horizontal enquanto
  * sobra tela vazia dos dois lados.
  *
- * A chave é o resto da rota depois do cliente, a mesma que `rotuloDaTela`
- * usa.
+ * A chave é o resto da rota depois do cliente.
  */
 const TELAS_LARGAS = new Set([
   'formularios/crm',
@@ -192,50 +73,6 @@ const TELAS_LARGAS = new Set([
   'campanhas',
   'campanhas/verba',
 ]);
-
-function rotuloDaTela(resto: string, canal: string): string {
-  switch (resto) {
-    case '':
-    case 'visao-geral':
-      if (canal === 'form') return 'Métricas (Formulários)';
-      if (canal === 'whatsapp') return 'Métricas (WhatsApp)';
-      return 'Métricas Gerais';
-    case 'campanhas':
-      return 'Campanhas';
-    case 'campanhas/verba':
-      return 'Verba por categoria';
-    case 'rastreamento':
-      return 'Rastreamento';
-    case 'paginas':
-      return 'Métricas (Página de vendas)';
-    case 'paginas/eventos':
-      return 'Últimos Eventos (Página de vendas)';
-    case 'paginas/config':
-      return 'Configuração (Página de vendas)';
-    case 'formularios/crm':
-      return 'CRM (Formulários)';
-    case 'formularios/config':
-      return 'Configuração de Eventos';
-    case 'formularios/eventos':
-      return 'Últimos Eventos (Formulários)';
-    case 'formularios/ia':
-      return 'Análise por IA (Formulários)';
-    case 'whatsapp':
-      return 'Conexão';
-    case 'whatsapp/estagios':
-      return 'Configuração de Eventos (WhatsApp)';
-    case 'whatsapp/conversas':
-      return 'Conversas';
-    case 'whatsapp/crm':
-      return 'CRM (WhatsApp)';
-    case 'whatsapp/eventos':
-      return 'Últimos Eventos (WhatsApp)';
-    case 'whatsapp/ia':
-      return 'Análise por IA (WhatsApp)';
-    default:
-      return 'Métricas Gerais';
-  }
-}
 
 export function CascaPainel({
   usuario,
@@ -255,12 +92,8 @@ export function CascaPainel({
   const [gaveta, setGaveta] = useState(false);
   const [tema, setTema] = useState<'dark' | 'light'>('dark');
   const [sino, setSino] = useState(false);
-  // Sanfonas das seções do cliente. Chave ausente = ninguém mexeu nesta
-  // seção ainda, e aí vale o padrão: aberta se a tela atual está dentro dela.
-  const [sanfonas, setSanfonas] = useState<Record<string, boolean>>({});
-  // Último cliente aberto. Administração e Ajuda não vivem dentro de um
-  // cliente, e sem isto a barra ficava só com esses dois itens: nenhuma
-  // seção do cliente e nenhum botão "Trocar" — ou seja, sem saída.
+  // Último cliente aberto. "Todos os clientes", Configurações e Ajuda não
+  // vivem dentro de um cliente, e sem isto a barra perderia as áreas dele.
   const [ultimoCliente, setUltimoCliente] = useState<string | null>(null);
   const campoBusca = useRef<HTMLInputElement>(null);
 
@@ -311,7 +144,7 @@ export function CascaPainel({
   );
   // Memoizado porque o ramo de fallback CRIA um objeto novo a cada
   // render. Sem isso `clienteAtivo` nunca é igual a si mesmo, e todo
-  // useMemo que depende dele — `clienteExibido`, e por tabela `secoes` —
+  // useMemo que depende dele — `clienteExibido`, e por tabela `areas` —
   // recalculava em toda renderização da casca: memo escrito, memo sem
   // efeito nenhum.
   const clienteAtivo = useMemo(
@@ -344,7 +177,7 @@ export function CascaPainel({
     }
   }, [segCliente]);
 
-  // De qual cliente são as seções da barra: o da URL quando existe, senão
+  // De qual cliente são as áreas da barra: o da URL quando existe, senão
   // o último visitado, senão o primeiro da lista. Só entra o que ainda
   // está na lista de clientes do usuário — acesso revogado não deve
   // sobreviver no localStorage. Fica separado de `clienteAtivo` de
@@ -357,28 +190,34 @@ export function CascaPainel({
   }, [clienteAtivo, ultimoCliente, clientes]);
 
   const admin = usuario.papel === 'admin';
-  const secoes = useMemo(
-    () =>
-      clienteExibido
-        ? secoesDoCliente(clienteExibido.client_db_name, clienteExibido.produtos ?? PRODUTOS, admin)
-        : [],
+  const areas = useMemo(
+    () => (clienteExibido ? areasDoCliente(clienteExibido.produtos ?? PRODUTOS, admin) : []),
     [clienteExibido, admin],
   );
 
   const restoDaRota = clienteAtivo ? segmentos.slice(2).join('/') : '';
-  const rotuloTela = clienteAtivo
-    ? rotuloDaTela(restoDaRota, canal)
-    : pathname.startsWith('/admin/usuarios')
-      ? 'Usuários'
-      : pathname.startsWith('/admin/clientes/novo')
-        ? 'Novo Cliente'
-        : pathname.startsWith('/admin')
-          ? 'Administração'
-          : pathname.startsWith('/app/tutorial')
-            ? 'Ajuda'
-            : 'Selecionar cliente';
+  const local = clienteAtivo ? localizaTela(areas, restoDaRota, canal) : null;
+  const rotuloForaDoCliente = pathname.startsWith('/admin/usuarios')
+    ? 'Usuários'
+    : pathname.startsWith('/admin/clientes/novo')
+      ? 'Novo cliente'
+      : pathname.startsWith('/admin')
+        ? 'Configurações'
+        : pathname.startsWith('/app/tutorial')
+          ? 'Ajuda'
+          : 'Todos os clientes';
+  const migalhas = clienteAtivo
+    ? [
+        clienteAtivo.account_name,
+        ...(local
+          ? [local.area.rotulo, local.aba.rotulo, local.sub?.rotulo].filter(
+              (v, i, lista): v is string => !!v && lista.indexOf(v) === i,
+            )
+          : []),
+      ]
+    : [rotuloForaDoCliente];
 
-  const telaLarga = clienteAtivo !== null && TELAS_LARGAS.has(restoDaRota);
+  const telaLarga = clienteAtivo ? TELAS_LARGAS.has(restoDaRota) : pathname === '/app';
 
   const emClientes = pathname === '/app';
   const buscaAtual = params.get('q') ?? '';
@@ -391,33 +230,55 @@ export function CascaPainel({
     router.replace(`/app${qs ? `?${qs}` : ''}`);
   };
 
-  // Período escolhido acompanha a troca de seção — sem isso, sair de
-  // "Métricas Gerais" para "Campanhas" jogaria a pessoa no padrão.
+  // Período escolhido acompanha a troca de tela — sem isso, sair do Início
+  // para Campanhas jogaria a pessoa no padrão.
   const filtros = new URLSearchParams();
   for (const chave of ['range', 'date_from', 'date_to'] as const) {
     const v = params.get(chave);
     if (v) filtros.set(chave, v);
   }
-  const hrefComFiltros = (item: ItemNav) => {
-    const [caminho, query] = item.href.split('?');
-    const busca = new URLSearchParams(query ?? '');
-    filtros.forEach((v, k) => busca.set(k, v));
-    const qs = busca.toString();
-    return `${caminho}${qs ? `?${qs}` : ''}`;
+  const href = (destino: Destino) =>
+    hrefDestino(clienteExibido?.client_db_name ?? '', destino, filtros);
+
+  const aoTrocarCliente = (nome: string) => {
+    const novo = clientes.find((c) => c.client_db_name === nome);
+    if (!novo) return;
+    const destino = clienteAtivo
+      ? destinoNaTroca(novo.produtos ?? PRODUTOS, admin, restoDaRota, canal)
+      : { resto: 'visao-geral' };
+    router.push(hrefDestino(nome, destino, filtros));
   };
-  const ehAtivo = (item: ItemNav) => {
-    const caminho = item.href.split('?')[0];
-    if (pathname !== caminho) return false;
-    return item.canal ? canal === item.canal : true;
+
+  const itemArea = (area: Area) => {
+    const ativo = local?.area.id === area.id;
+    const Icone = ICONES_AREA[area.id];
+    return (
+      <Link
+        key={area.id}
+        href={href(area.entrada)}
+        title={area.rotulo}
+        aria-current={ativo ? 'page' : undefined}
+        className={`nav-item${ativo ? ' active' : ''}`}
+      >
+        {Icone ? <Icone /> : <i className="nav-dot" data-produto={area.id} aria-hidden="true" />}
+        <span>{area.rotulo}</span>
+      </Link>
+    );
   };
 
   const itemPrincipal = (
-    href: string,
+    destino: string,
     rotulo: string,
     Icone: (p?: { className?: string }) => React.ReactElement,
     ativo: boolean,
   ) => (
-    <Link key={href} href={href} className={`nav-item${ativo ? ' active' : ''}`}>
+    <Link
+      key={destino}
+      href={destino}
+      title={rotulo}
+      aria-current={ativo ? 'page' : undefined}
+      className={`nav-item${ativo ? ' active' : ''}`}
+    >
       <Icone />
       <span>{rotulo}</span>
     </Link>
@@ -441,72 +302,63 @@ export function CascaPainel({
             </div>
           </div>
 
-          <nav className="nav-list">
-            {clienteExibido ? (
-              <>
-                <div className="nav-client-divider">
-                  <span className="nav-client-label">Cliente</span>
-                  <span className="nav-client-name" title={clienteExibido.account_name}>
+          {clienteExibido ? (
+            <div className="nav-client-divider">
+              <label className="nav-client-label" htmlFor="seletor-cliente">
+                Cliente
+              </label>
+              <select
+                id="seletor-cliente"
+                className="field nav-client-select"
+                value={clienteExibido.client_db_name}
+                onChange={(ev) => aoTrocarCliente(ev.target.value)}
+              >
+                {clientes.some((c) => c.client_db_name === clienteExibido.client_db_name) ? null : (
+                  <option value={clienteExibido.client_db_name}>
                     {clienteExibido.account_name}
-                  </span>
-                </div>
-                {secoes.map((secao) => {
-                  const temAtivo = secao.itens.some(ehAtivo);
-                  // Recolhida, a barra esconde os títulos de seção — e sem
-                  // título não há onde clicar para abrir a sanfona. Nesse
-                  // estado tudo fica aberto, senão os ícones das seções
-                  // fechadas ficariam inalcançáveis.
-                  const aberta =
-                    !secao.sanfona || recolhido || (sanfonas[secao.titulo] ?? temAtivo);
-                  return (
-                    <div key={secao.titulo}>
-                      {secao.sanfona ? (
-                        <button
-                          type="button"
-                          className={`nav-section-toggle${aberta ? ' aberta' : ''}`}
-                          aria-expanded={aberta}
-                          onClick={() => setSanfonas((s) => ({ ...s, [secao.titulo]: !aberta }))}
-                        >
-                          <span>{secao.titulo}</span>
-                          <Icones.chevron className="nav-section-chevron" />
-                        </button>
-                      ) : (
-                        <div className="nav-section-label">{secao.titulo}</div>
-                      )}
-                      {aberta
-                        ? secao.itens.map((item) => {
-                            const Icone = item.icone;
-                            return (
-                              <Link
-                                key={`${item.href}-${item.rotulo}`}
-                                href={hrefComFiltros(item)}
-                                aria-current={ehAtivo(item) ? 'page' : undefined}
-                                className={`nav-item${ehAtivo(item) ? ' active' : ''}`}
-                              >
-                                <Icone />
-                                <span>{item.rotulo}</span>
-                              </Link>
-                            );
-                          })
-                        : null}
-                    </div>
-                  );
-                })}
+                  </option>
+                )}
+                {clientes.map((c) => (
+                  <option key={c.client_db_name} value={c.client_db_name}>
+                    {c.account_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <nav className="nav-list">
+            {itemPrincipal('/app', 'Todos os clientes', IconesNav.usuarios, pathname === '/app')}
+            {areas.length ? (
+              <>
+                <div className="nav-section-label">Cliente</div>
+                {areas.filter((a) => !a.produto).map(itemArea)}
+                {areas.some((a) => a.produto) ? (
+                  <div className="nav-section-label">Produtos</div>
+                ) : null}
+                {areas.filter((a) => a.produto).map(itemArea)}
               </>
             ) : null}
           </nav>
 
-          {/* Administração e Ajuda ficam presas ao pé da barra: são destinos
-              ocasionais, e no meio do menu disputavam espaço com a navegação
-              do cliente, que é a que se usa o dia inteiro. A lista de
-              clientes saiu daqui: chega-se a ela pelo botão "Trocar". */}
+          {/* Configurações, cadastro e Ajuda ficam presos ao pé da barra: são
+              destinos ocasionais, e no meio do menu disputavam espaço com a
+              navegação do cliente. */}
           <div className="nav-bottom">
-            {usuario.papel === 'admin'
+            {admin
               ? itemPrincipal(
                   '/admin',
-                  'Administração',
-                  IconesNav.usuarios,
-                  pathname.startsWith('/admin'),
+                  'Configurações',
+                  IconesNav.configEventos,
+                  pathname.startsWith('/admin') && !pathname.startsWith('/admin/clientes/novo'),
+                )
+              : null}
+            {admin
+              ? itemPrincipal(
+                  '/admin/clientes/novo',
+                  'Novo cliente',
+                  IconesNav.paginas,
+                  pathname.startsWith('/admin/clientes/novo'),
                 )
               : null}
             {itemPrincipal(
@@ -604,27 +456,6 @@ export function CascaPainel({
                 <IconesNav.sair />
               </button>
             </form>
-
-            {clienteExibido ? (
-              <div className="profile-chip">
-                <div
-                  className="avatar-circle"
-                  style={{ width: 28, height: 28, fontSize: 11 }}
-                  aria-hidden="true"
-                >
-                  {clienteExibido.account_name.slice(0, 1).toUpperCase()}
-                </div>
-                <div className="profile-chip-text">
-                  <span className="text-body-medium">{clienteExibido.account_name}</span>
-                  <span className="text-body-small">
-                    {clienteAtivo ? 'Cliente ativo' : 'Último aberto'}
-                  </span>
-                </div>
-                <Link href="/app" className="btn btn-secondary btn-sm">
-                  Trocar
-                </Link>
-              </div>
-            ) : null}
           </div>
         </header>
 
@@ -635,18 +466,53 @@ export function CascaPainel({
           <span className="crumb-sep">
             <IconesNav.crumbSep />
           </span>
-          {clienteAtivo ? (
-            <>
-              <span className="crumb-current">{clienteAtivo.account_name}</span>
-              <span className="crumb-sep">
-                <IconesNav.crumbSep />
-              </span>
-            </>
-          ) : null}
-          <span className="crumb-current">{rotuloTela}</span>
+          {migalhas.map((texto, i) => (
+            <Fragment key={texto}>
+              {i > 0 ? (
+                <span className="crumb-sep">
+                  <IconesNav.crumbSep />
+                </span>
+              ) : null}
+              <span className="crumb-current">{texto}</span>
+            </Fragment>
+          ))}
         </div>
 
         <main className={telaLarga ? 'main-content main-content--larga' : 'main-content'}>
+          {local && local.area.abas.length > 1 ? (
+            <nav className="abas" aria-label={`Telas de ${local.area.rotulo}`}>
+              {local.area.abas.map((aba) => {
+                const ativa = aba === local.aba;
+                return (
+                  <Link
+                    key={`${aba.resto}-${aba.canal ?? ''}`}
+                    href={href(aba)}
+                    aria-current={ativa ? 'page' : undefined}
+                    className={`aba${ativa ? ' ativa' : ''}`}
+                  >
+                    {aba.rotulo}
+                  </Link>
+                );
+              })}
+            </nav>
+          ) : null}
+          {local?.aba.sub ? (
+            <nav className="subabas" aria-label={local.aba.rotulo}>
+              {local.aba.sub.map((sub) => {
+                const ativa = sub === local.sub;
+                return (
+                  <Link
+                    key={sub.resto}
+                    href={href(sub)}
+                    aria-current={ativa ? 'page' : undefined}
+                    className={`subaba${ativa ? ' ativa' : ''}`}
+                  >
+                    {sub.rotulo}
+                  </Link>
+                );
+              })}
+            </nav>
+          ) : null}
           {children}
         </main>
       </div>

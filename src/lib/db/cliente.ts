@@ -603,6 +603,13 @@ export async function removeAdAccount(clientDb: string): Promise<{
       if (lacunaDeEsquema(erro)) return 0;
       throw erro;
     });
+    // Mesmo caso: a tabela só existe depois de migracao_verba_mensal.sql.
+    await afetadas(
+      'DELETE FROM trakeamento_controle.monthly_budgets WHERE client_db_name = ?',
+    ).catch((erro) => {
+      if (lacunaDeEsquema(erro)) return 0;
+      throw erro;
+    });
     const contas = await afetadas(
       'DELETE FROM trakeamento_controle.ad_accounts WHERE client_db_name = ?',
     );
