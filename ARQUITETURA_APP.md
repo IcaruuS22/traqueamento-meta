@@ -344,6 +344,6 @@ Adição posterior ao plano original. O app passa a receber eventos de páginas 
 
 - `GET /t.js?k=CHAVE` — script do navegador, montado por `src/lib/paginas-script.ts` com a configuração do site embutida. Chave desconhecida ou site desativado devolvem um script vazio, nunca erro.
 - `POST /api/rastreio/coleta` — PageView, ViewContent, Lead, InitiateCheckout e Purchase vindos da página. Evento só é aceito se a URL da página e o Origin/Referer estiverem nos domínios cadastrados do site (403 fora disso). Lead entra em `customers` e segue para o Kommo como os leads de formulário instantâneo.
-- `POST /api/rastreio/compra/{generico|hotmart|kiwify}` — webhook da plataforma de checkout, autenticado pelo `webhook_token` do site.
+- `POST /api/rastreio/compra/{generico|hotmart|kiwify|ggcheckout}` — webhook da plataforma de checkout, autenticado pelo `webhook_token` do site.
 
 As três rotas ficam fora do middleware de sessão (quem chama é o navegador do visitante ou a plataforma). Cadastro dos sites em `trakeamento_controle.paginas_sites` (`migracao_paginas_central.sql`); eventos e visitantes em cada banco de cliente (`migracao_paginas_cliente.sql`). Lógica pura em `src/lib/paginas-web.ts`, coberta por `tests/paginas-web.test.ts`. Instalação e uso: `RASTREIO_PAGINAS.md`.

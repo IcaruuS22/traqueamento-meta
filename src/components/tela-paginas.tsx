@@ -1,6 +1,12 @@
 import Link from 'next/link';
 import { requireClientAccess } from '@/lib/auth/guard';
-import { buscaPainelPaginas, type LinhaAgrupada, type PainelPaginas } from '@/lib/db/paginas';
+import {
+  buscaCampanhasMeta,
+  buscaPainelPaginas,
+  type CampanhaMeta,
+  type LinhaAgrupada,
+  type PainelPaginas,
+} from '@/lib/db/paginas';
 import { listaSites, type SitePagina } from '@/lib/db/paginas-sites';
 import { primeiroLeadEm } from '@/lib/db/metricas';
 import { lacunaDeEsquema } from '@/lib/db/pool';
@@ -65,6 +71,33 @@ function TabelaAgrupada({ linhas, rotulo }: { linhas: LinhaAgrupada[]; rotulo: s
   );
 }
 
+function TabelaCampanhasMeta({ linhas }: { linhas: CampanhaMeta[] }) {
+  const custo = (gasto: number, qtd: number) => (qtd ? fmtBRL(gasto / qtd) : '-');
+  return (
+    <Tabela
+      colunas={['Campanha', 'Gasto', 'Cliques', 'CPC', 'Visitantes', 'Custo/visitante', 'Leads', 'Compras', 'Custo/compra', 'Receita', 'ROAS']}
+    >
+      {linhas.map((l) => (
+        <tr key={l.id}>
+          <td className="max-w-[280px] truncate" title={l.nome ?? l.id}>
+            {l.nome ?? `Campanha ${l.id}`}
+          </td>
+          <td className="whitespace-nowrap">{fmtBRL(l.gasto)}</td>
+          <td>{fmtInt(l.cliques)}</td>
+          <td className="whitespace-nowrap">{custo(l.gasto, l.cliques)}</td>
+          <td>{fmtInt(l.visitantes)}</td>
+          <td className="whitespace-nowrap">{custo(l.gasto, l.visitantes)}</td>
+          <td>{fmtInt(l.leads)}</td>
+          <td>{fmtInt(l.compras)}</td>
+          <td className="whitespace-nowrap">{custo(l.gasto, l.compras)}</td>
+          <td className="whitespace-nowrap">{fmtBRL(l.receita)}</td>
+          <td>{l.gasto ? `${fmtDec(l.receita / l.gasto, 2)}x` : '-'}</td>
+        </tr>
+      ))}
+    </Tabela>
+  );
+}
+
 export async function TelaPaginas({
   cliente,
   busca,
@@ -91,6 +124,7 @@ export async function TelaPaginas({
 
   let sites: SitePagina[] = [];
   let painel: PainelPaginas | null = null;
+  let campanhasMeta: CampanhaMeta[] | null = null;
   let semTabela = false;
   try {
     sites = await listaSites(conta.client_db_name);
@@ -99,6 +133,7 @@ export async function TelaPaginas({
     const pedido = Number(um('site'));
     const siteId = sites.some((s) => s.id === pedido) ? pedido : null;
     painel = await buscaPainelPaginas(db, periodo, siteId);
+    if (secao === 'metricas') campanhasMeta = await buscaCampanhasMeta(db, periodo, siteId);
   } catch (erro) {
     if (!lacunaDeEsquema(erro)) throw erro;
     semTabela = true;
@@ -271,6 +306,16 @@ export async function TelaPaginas({
       >
         <TabelaAgrupada linhas={painel.porCampanha} rotulo="Campanha" />
       </Card>
+
+      {campanhasMeta && campanhasMeta.length > 0 && (
+        <Card
+          titulo="Gasto da Meta por campanha"
+          descricao="Gasto e cliques vêm do Gerenciador de Anúncios (sincronizado). Visitantes e vendas são os da página, ligados pelo ID da campanha ou pelo nome igual ao utm_campaign."
+          className="mt-4"
+        >
+          <TabelaCampanhasMeta linhas={campanhasMeta} />
+        </Card>
+      )}
 
       <Card titulo="Por página" className="mt-4">
         <TabelaAgrupada linhas={painel.porPagina} rotulo="Página" />

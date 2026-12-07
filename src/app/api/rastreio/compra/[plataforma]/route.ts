@@ -23,7 +23,7 @@ import {
 } from '@/lib/paginas-web';
 
 /**
- * `POST /api/rastreio/compra/{generico|hotmart|kiwify}?k=CHAVE&token=TOKEN`
+ * `POST /api/rastreio/compra/{generico|hotmart|kiwify|ggcheckout}?k=CHAVE&token=TOKEN`
  * — o webhook de venda aprovada da plataforma de checkout.
  *
  * É a fonte confiável do Purchase: quem manda é o servidor da

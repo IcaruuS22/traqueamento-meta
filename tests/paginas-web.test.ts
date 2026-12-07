@@ -213,6 +213,34 @@ describe('webhooks de compra', () => {
     assert.equal(leCompra('kiwify', { ...pedido, order_status: 'refunded' })?.situacao, 'reembolsada');
   });
 
+  test('ggCheckout: pagamento em reais, evento por método', () => {
+    const corpo = {
+      event: 'pix.paid',
+      customer: { name: 'Joao Silva', email: 'Joao@Email.com', phone: '5511999999999', ip: '177.45.23.100' },
+      payment: { id: 'pg-1', method: 'pix.paid', paymentMethod: 'pix', status: 'paid', amount: 97.0 },
+      product: { id: 'p1', type: 'main', title: 'Mapas Mentais' },
+      utm_source: 'facebook',
+      utm_campaign: 'camp',
+      utm_content: null,
+      sck: VID,
+    };
+    const c = leCompra('ggcheckout', corpo);
+    assert.equal(c?.situacao, 'aprovada');
+    assert.equal(c?.pedido, 'pg-1');
+    assert.equal(c?.valor, 97);
+    assert.equal(c?.email, 'joao@email.com');
+    assert.equal(c?.telefone, '5511999999999');
+    assert.equal(c?.produto, 'Mapas Mentais');
+    assert.equal(c?.visitante, VID);
+    assert.equal(c?.utm.campaign, 'camp');
+    assert.equal(c?.ip, '177.45.23.100');
+    const pendente = { ...corpo, event: 'pix.generated', payment: { ...corpo.payment, status: 'pending' } };
+    assert.equal(leCompra('ggcheckout', pendente)?.situacao, 'outra');
+    const estorno = { ...corpo, event: 'card.refunded', payment: { ...corpo.payment, status: 'refunded' } };
+    assert.equal(leCompra('ggcheckout', estorno)?.situacao, 'reembolsada');
+    assert.equal(leCompra('ggcheckout', { event: 'pix.paid', payment: {} }), null);
+  });
+
   test('genérico: sem status é venda, pendente não é', () => {
     const c = leCompra('generico', { order_id: 'G1', value: '1.297,90', email: 'a@b.com', phone: '(11) 97777-6666' });
     assert.equal(c?.situacao, 'aprovada');

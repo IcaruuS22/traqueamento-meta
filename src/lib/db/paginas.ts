@@ -1,7 +1,7 @@
 import 'server-only';
 import type { BancoCliente } from '@/lib/db/cliente';
-import { queryOne } from '@/lib/db/pool';
-import { condicaoTimestamp, type Periodo } from '@/lib/periodo';
+import { lacunaDeEsquema, queryOne } from '@/lib/db/pool';
+import { condicaoData, condicaoTimestamp, type Periodo } from '@/lib/periodo';
 import { dddDoTelefone } from '@/lib/paginas-web';
 
 /**
@@ -450,7 +450,11 @@ export async function buscaPainelPaginas(
       params,
     ),
     db.query<LinhaSomas & { chave: string }>(
-      `SELECT COALESCE(NULLIF(e.utm_campaign, ''), '(sem campanha)') AS chave, ${SOMAS}
+      `SELECT COALESCE(
+                NULLIF(e.utm_campaign, ''),
+                CASE WHEN COALESCE(e.meta_campaign_id, '') <> '' THEN CONCAT('Campanha Meta ', e.meta_campaign_id) END,
+                CASE WHEN COALESCE(e.utm_source, '') <> '' THEN CONCAT('(sem campanha) origem: ', e.utm_source) END,
+                '(sem campanha)') AS chave, ${SOMAS}
          FROM ${t} e ${where}
         GROUP BY chave
         ORDER BY receita DESC, compras DESC, leads DESC, visitantes DESC
@@ -485,4 +489,89 @@ export async function buscaPainelPaginas(
     porPagina: porPagina.map((l) => ({ chave: l.chave, ...numeros(l) })),
     recentes: recentes.map((r) => ({ ...r, value: r.value === null ? null : Number(r.value) })),
   };
+}
+
+export type CampanhaMeta = Totais & {
+  id: string;
+  nome: string | null;
+  gasto: number;
+  impressoes: number;
+  cliques: number;
+};
+
+/**
+ * Gasto e cliques de cada campanha da Meta no período, lado a lado com o
+ * que a página recebeu dela.
+ *
+ * O gasto vem de `meta_insights_daily`, que o n8n já sincroniza para o
+ * painel de Formulários; nada é buscado na Meta daqui. A visita é ligada
+ * à campanha pelo id (`campaign_id`/`utm_id` da URL do anúncio) ou, na
+ * falta dele, pelo nome igual ao `utm_campaign`. A conta tem campanhas
+ * de formulário também: elas aparecem com 0 visitantes, e é assim que
+ * se vê a campanha que gasta sem chegar à página.
+ *
+ * Devolve `null` quando as tabelas da Meta não existem neste banco.
+ */
+export async function buscaCampanhasMeta(
+  db: BancoCliente,
+  periodo: Periodo,
+  siteId: number | null,
+): Promise<CampanhaMeta[] | null> {
+  const dia = condicaoData('m.date', periodo.inicioSec, periodo.fimSec);
+  let gastos: {
+    id: string;
+    nome: string | null;
+    gasto: string | number | null;
+    impressoes: string | number | null;
+    cliques: string | number | null;
+  }[];
+  try {
+    gastos = await db.query(
+      `SELECT m.campaign_id AS id, MAX(mc.campaign_name) AS nome,
+              SUM(m.spend) AS gasto, SUM(m.impressions) AS impressoes, SUM(m.clicks) AS cliques
+         FROM ${db.tabela('meta_insights_daily')} m
+         LEFT JOIN ${db.tabela('meta_campaigns')} mc ON mc.campaign_id = m.campaign_id
+        WHERE m.entity_level = 'campaign' ${dia.sql ? `AND ${dia.sql}` : ''}
+        GROUP BY m.campaign_id
+       HAVING SUM(m.spend) > 0
+        ORDER BY gasto DESC
+        LIMIT 50`,
+      dia.params,
+    );
+  } catch (erro) {
+    if (lacunaDeEsquema(erro)) return null;
+    throw erro;
+  }
+
+  const tempo = condicaoTimestamp('e.created_at', periodo.inicioSec, periodo.fimSec);
+  const condicoes = [tempo.sql, siteId ? 'e.site_id = ?' : ''].filter(Boolean);
+  const paginas = await db.query<LinhaSomas & { campanha_id: string | null; nome: string | null }>(
+    `SELECT NULLIF(e.meta_campaign_id, '') AS campanha_id, NULLIF(e.utm_campaign, '') AS nome, ${SOMAS}
+       FROM ${db.tabela('paginas_eventos')} e
+      ${condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : ''}
+      GROUP BY campanha_id, nome`,
+    [...tempo.params, ...(siteId ? [siteId] : [])],
+  );
+
+  const n = (v: unknown) => Number(v ?? 0) || 0;
+  return gastos.map((g) => {
+    const nome = (g.nome ?? '').trim().toLowerCase();
+    const dela = paginas.filter(
+      (p) => p.campanha_id === g.id || (nome !== '' && (p.nome ?? '').trim().toLowerCase() === nome),
+    );
+    const soma = (campo: keyof Totais) => dela.reduce((t, p) => t + n(p[campo]), 0);
+    return {
+      id: g.id,
+      nome: g.nome,
+      gasto: n(g.gasto),
+      impressoes: n(g.impressoes),
+      cliques: n(g.cliques),
+      visitantes: soma('visitantes'),
+      visualizacoes: soma('visualizacoes'),
+      leads: soma('leads'),
+      checkouts: soma('checkouts'),
+      compras: soma('compras'),
+      receita: soma('receita'),
+    };
+  });
 }

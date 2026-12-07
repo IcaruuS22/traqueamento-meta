@@ -34,7 +34,7 @@ export function ehEventoPagina(v: unknown): v is EventoPagina {
 }
 
 /** Plataformas com adaptador de webhook de compra. */
-export const PLATAFORMAS = ['generico', 'hotmart', 'kiwify'] as const;
+export const PLATAFORMAS = ['generico', 'hotmart', 'kiwify', 'ggcheckout'] as const;
 export type Plataforma = (typeof PLATAFORMAS)[number];
 
 export function ehPlataforma(v: unknown): v is Plataforma {
@@ -45,6 +45,7 @@ export const ROTULO_PLATAFORMA: Record<Plataforma, string> = {
   generico: 'Genérico (qualquer checkout)',
   hotmart: 'Hotmart',
   kiwify: 'Kiwify',
+  ggcheckout: 'ggCheckout',
 };
 
 /**
@@ -72,6 +73,8 @@ export const DOMINIOS_CHECKOUT = [
   'pay.cakto.com.br',
   'checkout.yampi.com.br',
   'seguro.pagar.me',
+  'ggcheckout.app',
+  'ggcheckout.com',
 ] as const;
 
 /**
@@ -569,6 +572,48 @@ function leKiwify(corpoBruto: Obj): CompraNormalizada | null {
 }
 
 /**
+ * ggCheckout. Um webhook por evento (`pix.paid`, `card.paid`,
+ * `pix.generated`...), com o pagamento em `payment` e o valor em reais
+ * (`amount: 97.00`). Cada pagamento tem id próprio — upsell pago à parte
+ * é outra venda, com outro `event_id`.
+ *
+ * A documentação só mostra as UTMs na raiz; `sck`/`src` são procurados
+ * na raiz e nos objetos de rastreio mais comuns, caso a plataforma os
+ * repasse. Sem eles a venda casa pelo e-mail e telefone do comprador.
+ */
+function leGgcheckout(corpo: Obj): CompraNormalizada | null {
+  const pagamento = obj(corpo.payment);
+  const comprador = obj(corpo.customer);
+  const pedido = texto(pagamento.id, 120);
+  if (!pedido) return null;
+
+  const evento = texto(corpo.event, 60);
+  const status = String(pagamento.status ?? '').trim().toLowerCase();
+  let situacao: SituacaoCompra = 'outra';
+  if (status === 'paid' || (!status && /\.paid$/.test(evento ?? ''))) situacao = 'aprovada';
+  if (status === 'refunded' || status === 'charged_back' || /\.refunded$/.test(evento ?? '')) {
+    situacao = 'reembolsada';
+  }
+
+  const rastreios = [corpo, ...['tracking', 'trackingParameters', 'tracking_parameters', 'utms', 'params', 'metadata'].map((k) => obj(corpo[k]))];
+
+  return {
+    situacao,
+    evento,
+    pedido,
+    valor: numeroMonetario(pagamento.amount),
+    moeda: moeda(pagamento.currency ?? corpo.currency),
+    email: normalizaEmail(comprador.email),
+    telefone: telefoneDe(comprador.phone),
+    nome: texto(comprador.name),
+    produto: texto(obj(corpo.product).title),
+    visitante: achaVisitante(...rastreios.flatMap((r) => [r.sck, r.src, r.s1, r.xcod])),
+    utm: utmDe(corpo),
+    ip: texto(comprador.ip ?? corpo.customerIp, 45),
+  };
+}
+
+/**
  * Formato genérico, para checkout próprio ou plataforma sem adaptador
  * (via Zapier, Make, n8n). Aceita nomes em português e em inglês. Sem
  * `status`, a compra é tratada como aprovada: quem manda para cá é quem
@@ -612,6 +657,8 @@ export function leCompra(plataforma: Plataforma, corpo: unknown): CompraNormaliz
       return leKiwify(o);
     case 'generico':
       return leGenerico(o);
+    case 'ggcheckout':
+      return leGgcheckout(o);
   }
 }
 

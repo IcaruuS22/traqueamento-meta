@@ -154,7 +154,7 @@ Compra vinda do navegador pode ser forjada por quem abrir o console. Onde houver
 URL, mostrada em *Página de vendas → Configuração* por plataforma:
 
 ```
-POST https://APP/api/rastreio/compra/{generico|hotmart|kiwify}?k=CHAVE&token=SEGREDO
+POST https://APP/api/rastreio/compra/{generico|hotmart|kiwify|ggcheckout}?k=CHAVE&token=SEGREDO
 ```
 
 O token também pode ir no cabeçalho `x-trk-token`.
@@ -166,6 +166,10 @@ O token também pode ir no cabeçalho `x-trk-token`.
 ### Kiwify
 
 *Apps → Webhooks → Criar*: cole a URL de `kiwify`, evento **Compra aprovada**. O visitante volta em `TrackingParameters` (`sck`, `src` ou `s1`). O valor vem em centavos e é convertido.
+
+### ggCheckout
+
+*Ferramentas → Webhook → Criar Webhook*: cole a URL de `ggcheckout`, eventos **Pix Paid** e **Card Paid** (os demais podem ficar marcados: são respondidos com 200 e ignorados). O campo Secret pode ficar vazio — o token já vai na URL. O pedido é o `payment.id`, o valor vem em reais em `payment.amount`. A documentação da plataforma só lista as UTMs no corpo; se ela repassar `sck`/`src` do link, a venda casa com a visita, senão casa pelo e-mail e telefone do comprador.
 
 ### Genérico (qualquer outra plataforma, Zapier, Make, n8n)
 
@@ -187,7 +191,7 @@ JSON com, no mínimo, o pedido:
 }
 ```
 
-Sem `status` conta como venda aprovada (`approved`, `paid`, `completed` e afins também). Qualquer outro status — `pending`, `waiting_payment`, `refunded`, `chargeback` — recebe resposta 200 e é ignorado: nada é gravado e nada vai à Meta. Isso vale para as três plataformas; por isso basta cadastrar os eventos de compra aprovada.
+Sem `status` conta como venda aprovada (`approved`, `paid`, `completed` e afins também). Qualquer outro status — `pending`, `waiting_payment`, `refunded`, `chargeback` — recebe resposta 200 e é ignorado: nada é gravado e nada vai à Meta. Isso vale para todas as plataformas; por isso basta cadastrar os eventos de compra aprovada.
 
 Reembolso **não** desfaz o Purchase já enviado à Meta (a Conversions API não tem estorno); a receita do painel também não é descontada.
 
@@ -202,6 +206,7 @@ A mesma compra reenviada pela plataforma (ou chegando pelo webhook e pela págin
 A seção *Página de vendas* do menu tem três abas:
 
 - **Métricas:** visitantes, leads, quem foi ao checkout, compras, receita e conversão; funil; tabelas por campanha (UTM da primeira visita) e por página.
+  - **Gasto da Meta por campanha:** gasto, cliques, CPC, custo por visitante e por compra, e ROAS. O gasto vem de `meta_insights_daily`, já sincronizada pelo n8n (nada é buscado na Meta pela página). A visita é ligada à campanha pelo ID (`campaign_id`/`utm_id` da URL do anúncio) ou pelo nome igual ao `utm_campaign`. Campanha que gasta sem gerar visita aparece com 0 visitantes. O card some se o banco não tem as tabelas da Meta.
 - **Últimos Eventos:** os 50 leads, checkouts e compras mais recentes, com o status de envio à Meta (passe o mouse sobre "Erro" para ver o motivo).
 - **Configuração:** só administrador (seção 3).
 

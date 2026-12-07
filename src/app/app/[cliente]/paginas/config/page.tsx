@@ -94,6 +94,16 @@ export default async function PaginaConfigPaginas({
 
             <Copiavel rotulo="Tag para colar no <head> de todas as páginas do site" texto={tag} />
 
+            <Copiavel
+              rotulo="Parâmetros de URL para colar em cada anúncio da Meta (Anúncio › Rastreamento › Parâmetros de URL)"
+              texto="utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}&utm_term={{adset.name}}&utm_id={{campaign.id}}&ad_id={{ad.id}}&adset_id={{adset.id}}&campaign_id={{campaign.id}}"
+            />
+            <p className="text-xs text-[var(--text-tertiary)]">
+              Sem esses parâmetros no anúncio, a visita chega sem campanha e a tabela “por campanha” fica
+              só com “(sem campanha)”. O painel não puxa gasto nem cliques do Gerenciador: mostra o que a
+              página recebeu.
+            </p>
+
             <div className="space-y-2">
               {PLATAFORMAS.map((p) => (
                 <Copiavel
@@ -105,7 +115,8 @@ export default async function PaginaConfigPaginas({
               ))}
               <p className="text-xs text-[var(--text-tertiary)]">
                 Na Hotmart: Ferramentas › Webhook, evento “Compra aprovada”, versão 2.0.0. Na Kiwify:
-                Apps › Webhooks, evento “Compra aprovada”. Qualquer outro checkout: o webhook genérico
+                Apps › Webhooks, evento “Compra aprovada”. No ggCheckout: Ferramentas › Webhook, eventos
+                “Pix Paid” e “Card Paid”. Qualquer outro checkout: o webhook genérico
                 aceita JSON com <code>order_id</code>, <code>value</code>, <code>email</code>,{' '}
                 <code>phone</code>, <code>status</code> e <code>sck</code>. As URLs contêm um token
                 secreto — não cole em lugar público.
