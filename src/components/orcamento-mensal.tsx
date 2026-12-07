@@ -8,29 +8,29 @@ import {
 import { avisoDistribuicao, type OrcamentoPorCategoria } from '@/lib/orcamento-categorias';
 
 /**
- * Cor da faixa por recomendação. Verde = no alvo, âmbar = ajuste, vermelho = estouro.
+ * Cor da faixa por recomendação. Verde = no alvo, âmbar = aumentar, vermelho = reduzir ou estouro.
  *
  * Só a cor mora aqui; o rótulo vem de `lib/orcamento` porque o PDF usa a
  * mesma palavra e as duas não podem divergir.
  */
-export const TONS: Record<Recomendacao, { barra: string; texto: string; rotulo: string }> = {
-  aumentar: { barra: 'bg-blue-500', texto: 'text-blue-500', rotulo: ROTULO_RECOMENDACAO.aumentar },
-  reduzir: { barra: 'bg-amber-500', texto: 'text-amber-500', rotulo: ROTULO_RECOMENDACAO.reduzir },
+export const TONS: Record<Recomendacao, { barra: string; texto: string; selo: string; rotulo: string }> = {
+  aumentar: { barra: 'bg-[var(--brand)]', texto: 'text-amber-700', selo: 'selo-ambar', rotulo: ROTULO_RECOMENDACAO.aumentar },
+  reduzir: { barra: 'bg-[var(--brand)]', texto: 'text-red-700', selo: 'selo-vermelho', rotulo: ROTULO_RECOMENDACAO.reduzir },
   manter: {
-    barra: 'bg-emerald-500',
-    texto: 'text-emerald-500',
-    rotulo: ROTULO_RECOMENDACAO.manter,
+    barra: 'bg-[var(--brand)]',
+    texto: 'text-green-700',
+    selo: 'selo-verde', rotulo: ROTULO_RECOMENDACAO.manter,
   },
-  estourado: { barra: 'bg-red-500', texto: 'text-red-500', rotulo: ROTULO_RECOMENDACAO.estourado },
+  estourado: { barra: 'bg-[var(--brand)]', texto: 'text-red-700', selo: 'selo-vermelho', rotulo: ROTULO_RECOMENDACAO.estourado },
   fechado: {
-    barra: 'bg-[var(--text-tertiary)]',
+    barra: 'bg-[var(--brand)]',
     texto: 'text-[var(--text-tertiary)]',
-    rotulo: ROTULO_RECOMENDACAO.fechado,
+    selo: 'selo-neutro', rotulo: ROTULO_RECOMENDACAO.fechado,
   },
   indefinido: {
-    barra: 'bg-[var(--border)]',
+    barra: 'bg-[var(--brand)]',
     texto: 'text-[var(--text-tertiary)]',
-    rotulo: ROTULO_RECOMENDACAO.indefinido,
+    selo: 'selo-neutro', rotulo: ROTULO_RECOMENDACAO.indefinido,
   },
 };
 
@@ -139,7 +139,7 @@ export function VerbaPorCategoria({
           </ul>
 
           {aviso ? (
-            <p className="mt-3 border-t pt-3 text-xs text-amber-600">
+            <p className="mt-3 border-t pt-3 text-xs text-amber-700">
               {aviso} A soma das categorias não precisa bater com o investimento mensal, mas quando
               não bate o card geral e estas barras contam histórias diferentes.
             </p>

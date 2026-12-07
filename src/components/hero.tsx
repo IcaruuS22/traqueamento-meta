@@ -1,9 +1,7 @@
 /**
- * Cabeçalho de tela, no formato do painel: título grande à esquerda com
- * uma linha de explicação em cinza, ações (período, botões) à direita.
- *
- * No painel isso era repetido em HTML dentro de cada aba; aqui virou um
- * componente porque cada aba é uma rota.
+ * Barra de título da tela: nome à esquerda, ações (período, botões) à
+ * direita. `descricao`, quando existe, vira uma faixa de nota logo abaixo;
+ * fica só em telas de configuração, que precisam de instrução.
  */
 export function PageHero({
   titulo,
@@ -15,14 +13,12 @@ export function PageHero({
   acoes?: React.ReactNode;
 }) {
   return (
-    <div className="page-hero">
-      <div className="page-hero-top">
-        <div>
-          <h1 className="text-heading-page">{titulo}</h1>
-          {descricao ? <p className="text-body-regular text-tertiary">{descricao}</p> : null}
-        </div>
+    <>
+      <div className="page-hero">
+        <h1 className="text-heading-page">{titulo}</h1>
         {acoes ? <div className="page-hero-actions">{acoes}</div> : null}
       </div>
-    </div>
+      {descricao ? <p className="page-nota">{descricao}</p> : null}
+    </>
   );
 }

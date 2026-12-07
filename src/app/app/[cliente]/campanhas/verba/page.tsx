@@ -70,7 +70,6 @@ export default async function PaginaVerbaPorCategoria({
     <>
       <PageHero
         titulo="Verba"
-        descricao="Verba do mês, onde ajustar as diárias e a divisão por categoria."
       />
 
       {lacunas.lista().length ? (
@@ -140,7 +139,7 @@ function OndeAjustar({
         ) : undefined
       }
     >
-      {plano.aviso ? <p className="mb-3 text-sm text-amber-500">{plano.aviso}</p> : null}
+      {plano.aviso ? <p className="mb-3 text-sm text-amber-700">{plano.aviso}</p> : null}
 
       {plano.linhas.length === 0 ? (
         <Vazio>Nenhuma campanha ativa com orçamento diário.</Vazio>
@@ -164,12 +163,14 @@ function OndeAjustar({
                       <span className="verba-rotulo"> · nos conjuntos</span>
                     ) : null}
                   </td>
-                  <td
-                    className={`tabular-nums ${
-                      l.dentroDaMedia ? 'text-emerald-500' : l.gasto > 0 ? 'text-amber-500' : ''
-                    }`}
-                  >
-                    {l.cpl !== null ? fmtBRL(l.cpl) : l.gasto > 0 ? 'sem lead' : '-'}
+                  <td className="tabular-nums">
+                    <span
+                      className={
+                        l.dentroDaMedia ? 'text-green-700' : l.gasto > 0 ? 'text-amber-700' : ''
+                      }
+                    >
+                      {l.cpl !== null ? fmtBRL(l.cpl) : l.gasto > 0 ? 'sem lead' : '-'}
+                    </span>
                   </td>
                   <td className="tabular-nums">{fmtBRL(l.diaria)}</td>
                   <td className="tabular-nums font-medium">

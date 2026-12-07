@@ -147,21 +147,13 @@ export const Icones = {
   ),
 } satisfies Record<string, (p?: PropsSvg) => ReactElement>;
 
-/** Ícones do menu lateral e da barra superior, na mesma ordem do painel. */
+/** Ícones de produto e de apoio usados fora do menu lateral. */
 export const IconesNav = {
   clientes: Icones.users,
   tutorial: (p: PropsSvg = {}) => (
     <Svg {...p}>
       <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
       <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" />
-    </Svg>
-  ),
-  metricas: (p: PropsSvg = {}) => (
-    <Svg {...p}>
-      <rect x="3" y="3" width="7" height="7" rx="1.5" />
-      <rect x="14" y="3" width="7" height="7" rx="1.5" />
-      <rect x="14" y="14" width="7" height="7" rx="1.5" />
-      <rect x="3" y="14" width="7" height="7" rx="1.5" />
     </Svg>
   ),
   campanhas: (p: PropsSvg = {}) => (
@@ -266,60 +258,41 @@ export const IconesNav = {
       <line x1="21" y1="21" x2="16.65" y2="16.65" />
     </Svg>
   ),
-  menu: (p: PropsSvg = {}) => (
-    <Svg {...p}>
-      <line x1="3" y1="6" x2="21" y2="6" />
-      <line x1="3" y1="12" x2="21" y2="12" />
-      <line x1="3" y1="18" x2="21" y2="18" />
-    </Svg>
-  ),
-  sol: (p: PropsSvg = {}) => (
-    <Svg {...p}>
-      <circle cx="12" cy="12" r="4" />
-      <line x1="12" y1="2" x2="12" y2="4" />
-      <line x1="12" y1="20" x2="12" y2="22" />
-      <line x1="4" y1="12" x2="2" y2="12" />
-      <line x1="22" y1="12" x2="20" y2="12" />
-      <line x1="4.9" y1="4.9" x2="3.5" y2="3.5" />
-      <line x1="20.5" y1="20.5" x2="19.1" y2="19.1" />
-      <line x1="4.9" y1="19.1" x2="3.5" y2="20.5" />
-      <line x1="20.5" y1="3.5" x2="19.1" y2="4.9" />
-    </Svg>
-  ),
-  lua: (p: PropsSvg = {}) => (
-    <Svg {...p}>
-      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
-    </Svg>
-  ),
-  sino: (p: PropsSvg = {}) => (
-    <Svg {...p}>
-      <path d="M6 8a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6" />
-      <path d="M10 20a2 2 0 0 0 4 0" />
-    </Svg>
-  ),
-  sair: (p: PropsSvg = {}) => (
-    <Svg {...p}>
-      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-      <polyline points="16 17 21 12 16 7" />
-      <line x1="21" y1="12" x2="9" y2="12" />
-    </Svg>
-  ),
-  recolher: Icones.chevronLeft,
-  crumbSep: Icones.chevronRight,
-  logo: (p: PropsSvg = {}) => (
+} satisfies Record<string, (p?: PropsSvg) => ReactElement>;
+
+/** Traços do menu lateral, no desenho aprovado: grade de 16 px, linha de 1,5. */
+function Menu({ d, className = 'icon-16', width, height }: PropsSvg & { d: string }) {
+  return (
     <svg
-      width={p.width ?? 22}
-      height={p.height ?? 22}
-      viewBox="0 0 24 24"
+      className={className}
+      width={width}
+      height={height}
+      viewBox="0 0 16 16"
       fill="none"
-      stroke="#FFFFFF"
-      strokeWidth={1.6}
+      stroke="currentColor"
+      strokeWidth={1.5}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M4 17 10 11 14 15 20 7" />
-      <path d="M15 7h5v5" />
+      <path d={d} />
     </svg>
-  ),
+  );
+}
+
+export const IconesMenu = {
+  clientes: (p: PropsSvg = {}) => <Menu {...p} d="M2 3h5v4H2zM9 3h5v4H9zM2 9h5v4H2zM9 9h5v4H9z" />,
+  inicio: (p: PropsSvg = {}) => <Menu {...p} d="M2 7.5 8 2l6 5.5V14H2z" />,
+  anuncios: (p: PropsSvg = {}) => <Menu {...p} d="M2 6v4h3l7 3V3L5 6z" />,
+  leads: (p: PropsSvg = {}) => <Menu {...p} d="M8 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 14c0-3 2.2-4.5 5-4.5s5 1.5 5 4.5" />,
+  saude: (p: PropsSvg = {}) => <Menu {...p} d="M1.5 8h3l2-5 3 10 2-5h3" />,
+  formularios: (p: PropsSvg = {}) => <Menu {...p} d="M4 2h8v12H4zM6 5h4M6 8h4M6 11h2" />,
+  landing_page: (p: PropsSvg = {}) => <Menu {...p} d="M2 3h12v10H2zM2 6h12" />,
+  whatsapp: (p: PropsSvg = {}) => <Menu {...p} d="M2 14l1-3a6 6 0 1 1 2 2z" />,
+  configuracoes: (p: PropsSvg = {}) => <Menu {...p} d="M2 5h12M2 11h12M10 3v4M6 9v4" />,
+  ajuda: (p: PropsSvg = {}) => <Menu {...p} d="M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM6 6.2a2 2 0 1 1 2 2V9M8 11.5h.01" />,
+  menu: (p: PropsSvg = {}) => <Menu {...p} d="M2 4h12M2 8h12M2 12h12" />,
+  lua: (p: PropsSvg = {}) => <Menu {...p} d="M13.5 9.5A6 6 0 0 1 6.5 2.5a6 6 0 1 0 7 7z" />,
+  sol: (p: PropsSvg = {}) => <Menu {...p} d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1" />,
+  sair: (p: PropsSvg = {}) => <Menu {...p} d="M6 2H3v12h3M10 5l3 3-3 3M13 8H6" />,
 } satisfies Record<string, (p?: PropsSvg) => ReactElement>;

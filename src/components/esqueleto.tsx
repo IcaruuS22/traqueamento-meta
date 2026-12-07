@@ -16,18 +16,13 @@ function Barra({ w, h = 14 }: { w: string; h?: number }) {
 
 function CabecalhoEsqueleto({ acao = true }: { acao?: boolean }) {
   return (
-    <div className="page-hero">
-      <div className="page-hero-top">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <Barra w="240px" h={26} />
-          <Barra w="360px" h={14} />
+    <div className="page-hero" aria-hidden>
+      <Barra w="200px" h={24} />
+      {acao ? (
+        <div className="page-hero-actions">
+          <Barra w="150px" h={38} />
         </div>
-        {acao ? (
-          <div className="page-hero-actions">
-            <Barra w="150px" h={38} />
-          </div>
-        ) : null}
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -68,7 +63,7 @@ export function EsqueletoMetricas() {
       <CabecalhoEsqueleto />
       <div className="kpi-grid">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="card" aria-hidden>
+          <div key={i} className="kpi-card kpi-esqueleto" aria-hidden>
             <Barra w="55%" h={13} />
             <div style={{ marginTop: 14 }}>
               <Barra w="70%" h={26} />
@@ -100,7 +95,7 @@ export function EsqueletoCorpoMetricas() {
     <div className="skeleton-root" role="status" aria-label="Carregando métricas" aria-busy>
       <div className="kpi-grid">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="card" aria-hidden>
+          <div key={i} className="kpi-card kpi-esqueleto" aria-hidden>
             <Barra w="55%" h={13} />
             <div style={{ marginTop: 14 }}>
               <Barra w="70%" h={26} />

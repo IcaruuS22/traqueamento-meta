@@ -47,7 +47,6 @@ export async function TelaIa({
     <>
       <PageHero
         titulo="Análise por IA"
-        descricao="Resumo automático da performance da conta (gasto, leads, conversões, receita e funil), gerado por IA a partir dos mesmos números da aba Métricas Gerais."
         acoes={<SeletorPeriodo minimo={minimo} />}
       />
 

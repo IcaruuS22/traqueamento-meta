@@ -4,9 +4,8 @@ import { buscaPainelRastreamento } from '@/lib/db/rastreamento';
 import { ehFonte, DESCRICAO_FONTE, FONTES, ROTULO_FONTE, type Fonte } from '@/lib/rastreamento';
 import { resolvePeriodo, rotuloPeriodo } from '@/lib/periodo';
 import { fmtInt, fmtDec } from '@/lib/format';
-import { Card, KpiCard, Vazio, type TomKpi } from '@/components/dados';
+import { Card, KpiCard, Vazio } from '@/components/dados';
 import { PageHero } from '@/components/hero';
-import { Icones } from '@/components/icones';
 import { SeletorPeriodo } from '@/components/seletores';
 import { primeiroLeadEm } from '@/lib/db/metricas';
 import { FiltrosRastreamento } from '@/components/filtros-rastreamento';
@@ -25,23 +24,6 @@ import { TabelaRastreamento } from '@/components/tabela-rastreamento';
  * canal antes esconderia justamente o caso que interessa, o lead que veio
  * de anúncio e virou conversa.
  */
-
-const ICONE_FONTE = {
-  ctwa: Icones.broadcast,
-  meta_lead_ads: Icones.users,
-  lp_utm: Icones.click,
-  outros: Icones.info,
-} as const;
-
-// Mesmo tom da etiqueta daquela fonte na tabela (`CLASSE_FONTE`): o card
-// e a linha falam do mesmo lead, e cor diferente para a mesma coisa faria
-// a tela parecer duas telas.
-const TOM_FONTE: Record<Fonte, TomKpi | undefined> = {
-  ctwa: 'verde',
-  meta_lead_ads: undefined,
-  lp_utm: 'ambar',
-  outros: undefined,
-};
 
 export async function TelaRastreamento({
   cliente,
@@ -95,7 +77,6 @@ export async function TelaRastreamento({
     <>
       <PageHero
         titulo="Rastreamento"
-        descricao="Origem de cada lead: por onde entrou, de qual anúncio veio e o quanto disso é rastreio confirmado."
         acoes={<SeletorPeriodo minimo={minimo} />}
       />
 
@@ -115,7 +96,6 @@ export async function TelaRastreamento({
           rotulo="Leads no período"
           valor={fmtInt(painel.total)}
           dica="Todos os leads criados no período, rastreados ou não."
-          icone={Icones.users}
         />
         {FONTES.filter((f) => f !== 'outros').map((f) => (
           <KpiCard
@@ -123,15 +103,12 @@ export async function TelaRastreamento({
             rotulo={ROTULO_FONTE[f]}
             valor={fmtInt(totalPor(f))}
             dica={DESCRICAO_FONTE[f]}
-            icone={ICONE_FONTE[f]}
-            tom={TOM_FONTE[f]}
           />
         ))}
         <KpiCard
           rotulo="Cobertura de rastreio"
           valor={cobertura === null ? '-' : `${fmtDec(cobertura, 1)}%`}
           dica="Percentual de leads com alguma origem identificada. O resto entrou sem nenhum parâmetro, nem UTM, nem lead_id, nem referência de anúncio."
-          icone={Icones.percent}
           destaque={cobertura !== null && cobertura >= 80}
         />
       </div>

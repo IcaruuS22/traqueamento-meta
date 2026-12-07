@@ -204,9 +204,9 @@ const COLUNAS: ColunaMetrica[] = [
 type Tom = ReturnType<typeof tomStatus>;
 
 const COR_TEXTO_STATUS: Record<Tom, string> = {
-  ativo: 'text-green-700 dark:text-green-400',
+  ativo: 'text-green-700',
   pausado: 'text-[var(--text-secondary)]',
-  atencao: 'text-amber-700 dark:text-amber-400',
+  atencao: 'text-amber-700',
 };
 
 const COR_PONTO_STATUS: Record<Tom, string> = {

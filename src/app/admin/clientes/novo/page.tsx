@@ -19,23 +19,25 @@ export default async function PaginaNovoCliente() {
   await requireAdminPagina();
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <>
       <PageHero
         titulo="Novo cliente"
         descricao="Cria o banco isolado do cliente e registra a conta no catálogo central. Os mapeamentos de evento e a conexão do WhatsApp são configurados depois, nas telas do próprio cliente."
       />
 
-      <div className="card p-5">
-        <ClienteForm />
-      </div>
+      <div className="mx-auto w-full max-w-3xl space-y-5 pt-5">
+        <div className="card p-5">
+          <ClienteForm />
+        </div>
 
-      <p className="text-sm text-[var(--text-tertiary)]">
-        Não sabe onde achar o token ou o ID do pixel? Veja o{' '}
-        <Link href="/app/tutorial" className="underline">
-          tutorial de credenciais
-        </Link>
-        .
-      </p>
-    </div>
+        <p className="text-sm text-[var(--text-tertiary)]">
+          Não sabe onde achar o token ou o ID do pixel? Veja o{' '}
+          <Link href="/app/tutorial" className="underline">
+            tutorial de credenciais
+          </Link>
+          .
+        </p>
+      </div>
+    </>
   );
 }

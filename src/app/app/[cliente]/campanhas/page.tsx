@@ -92,7 +92,6 @@ export default async function PaginaCampanhas({
     <>
       <PageHero
         titulo="Campanhas"
-        descricao="Hierarquia Campanha → Conjunto → Anúncio, com métricas do Meta Ads, leads, conversões, CPL e CAC."
         acoes={
           <>
             <SeletorPeriodo minimo={minimo} />

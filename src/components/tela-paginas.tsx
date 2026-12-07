@@ -14,7 +14,6 @@ import { resolvePeriodo, rotuloPeriodo } from '@/lib/periodo';
 import { fmtBRL, fmtDataHora, fmtDec, fmtInt, ouTraco } from '@/lib/format';
 import { Card, Funil, KpiCard, Tabela, Vazio } from '@/components/dados';
 import { PageHero } from '@/components/hero';
-import { Icones } from '@/components/icones';
 import { SeletorPeriodo } from '@/components/seletores';
 
 /**
@@ -157,11 +156,6 @@ export async function TelaPaginas({
   const cabecalho = (
     <PageHero
       titulo={secao === 'eventos' ? 'Últimos Eventos' : 'Métricas'}
-      descricao={
-        secao === 'eventos'
-          ? 'Leads, checkouts e compras mais recentes das páginas de vendas, e se cada um chegou à Meta.'
-          : 'Visita, lead de formulário, checkout e compra das páginas do site, com a campanha de onde cada um veio.'
-      }
       acoes={<SeletorPeriodo minimo={minimo} />}
     />
   );
@@ -252,38 +246,31 @@ export async function TelaPaginas({
           rotulo="Visitantes"
           valor={fmtInt(t.visitantes)}
           dica={`Pessoas distintas que abriram alguma página (${fmtInt(t.visualizacoes)} visualizações no total).`}
-          icone={Icones.eye}
         />
         <KpiCard
           rotulo="Leads"
           valor={fmtInt(t.leads)}
           dica="Pessoas que enviaram um formulário da página com e-mail ou telefone."
-          icone={Icones.users}
         />
         <KpiCard
           rotulo="Foram ao checkout"
           valor={fmtInt(t.checkouts)}
           dica="Pessoas que clicaram no botão de compra e foram para a plataforma de checkout."
-          icone={Icones.click}
         />
         <KpiCard
           rotulo="Compras"
           valor={fmtInt(t.compras)}
           dica="Vendas aprovadas no período, vindas do webhook da plataforma ou da página de obrigado."
-          icone={Icones.check}
-          tom="verde"
         />
         <KpiCard
           rotulo="Receita"
           valor={fmtBRL(t.receita)}
           dica="Soma do valor das compras aprovadas, como a plataforma informou (sem descontar taxa)."
-          icone={Icones.dollar}
         />
         <KpiCard
           rotulo="Conversão do site"
           valor={taxa(t.compras, t.visitantes)}
           dica="Compras divididas por visitantes."
-          icone={Icones.percent}
         />
       </div>
 

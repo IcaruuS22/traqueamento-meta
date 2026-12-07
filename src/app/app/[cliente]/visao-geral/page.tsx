@@ -26,10 +26,8 @@ import {
   MotivosDePerda,
   TempoEntreEtapas,
   Vazio,
-  type TomKpi,
 } from '@/components/dados';
 import { PageHero } from '@/components/hero';
-import { Icones } from '@/components/icones';
 import { SeletorPeriodo } from '@/components/seletores';
 import { ListaLeads } from '@/components/lista-leads';
 import { SeletorMetricas } from '@/components/seletor-metricas';
@@ -51,46 +49,10 @@ export const metadata: Metadata = { title: 'Início | Trakeamento' };
  * o navegador realmente precisa chamar sozinho (paginação, lazy-load).
  */
 
-/** Ícone de cada KPI. Só a tela usa: o PDF não desenha ícone. */
-const ICONES_KPI: Record<string, (typeof Icones)[keyof typeof Icones]> = {
-  total_leads: Icones.users,
-  total_spend: Icones.dollar,
-  cpl: Icones.target,
-  impressions: Icones.eye,
-  reach: Icones.broadcast,
-  frequency: Icones.repeat,
-  clicks: Icones.click,
-  ctr: Icones.percent,
-  cpc: Icones.dollar,
-  cpm: Icones.dollar,
-  conversoes: Icones.check,
-  taxa_conversao: Icones.target,
-  receita: Icones.dollar,
-  roas: Icones.target,
-};
-
-/**
- * Cor do ícone por significado do KPI. Só o que tem referência óbvia
- * ganha cor: dinheiro que entra e resultado em verde, custo em âmbar. O
- * resto — leads, impressões, alcance, frequência, cliques, CTR — fica no
- * azul padrão, porque pintar tudo transformaria a cor em enfeite e ela
- * deixaria de significar alguma coisa.
- */
-const TONS_KPI: Record<string, TomKpi> = {
-  total_spend: 'ambar',
-  cpl: 'ambar',
-  cpc: 'ambar',
-  cpm: 'ambar',
-  conversoes: 'verde',
-  taxa_conversao: 'verde',
-  receita: 'verde',
-  roas: 'verde',
-};
-
 /**
  * Monta os cards a partir do catálogo compartilhado com o PDF.
  *
- * O que é só da tela — ícone, minigráfico e o destaque da taxa alta —
+ * O que é só da tela — minigráfico e o destaque da taxa alta —
  * entra aqui; rótulo, formatação e regra de canal vêm de `lib/kpis` para
  * que a exportação nunca mostre um número diferente do da tela.
  */
@@ -98,8 +60,6 @@ function montaKpis(m: Metricas, serie: number[], canal: Canal, visiveis: Map<str
   const cmp = m.comparativo_anterior;
   return kpisDoEscopo(canal, visiveis).map((k) => ({
     id: k.id,
-    icone: ICONES_KPI[k.id],
-    tom: TONS_KPI[k.id],
     rotulo: k.rotulo,
     valor: k.valor(m),
     dica: k.dica(m),
@@ -171,12 +131,12 @@ function PrecisaDeAtencao({
   return (
     <Card titulo="Precisa de atenção" className="mt-4 mb-4">
       {itens.length === 0 ? (
-        <p className="text-sm text-emerald-500">Tudo certo: verba no ritmo e nenhuma falha.</p>
+        <p className="text-sm text-green-700">Tudo certo: verba no ritmo e nenhuma falha.</p>
       ) : (
         <ul className="lista-atencao">
           {itens.map((i) => (
             <li key={i.texto}>
-              <span className={i.tom === 'erro' ? 'text-red-500' : 'text-amber-500'}>
+              <span className={i.tom === 'erro' ? 'text-red-700' : 'text-amber-700'}>
                 {i.texto}
               </span>
               <Link href={`${base}/${i.destino}`} className="btn btn-secondary btn-sm">
@@ -247,7 +207,6 @@ export default async function PaginaVisaoGeral({
     <>
       <PageHero
         titulo={TITULOS[canal].titulo}
-        descricao={TITULOS[canal].descricao}
         acoes={
           <>
             <SeletorPeriodo minimo={minimo} />

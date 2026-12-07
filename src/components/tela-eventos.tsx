@@ -5,7 +5,6 @@ import { resolvePeriodo, rotuloPeriodo, type Canal } from '@/lib/periodo';
 import { fmtInt, fmtDec } from '@/lib/format';
 import { Card, KpiCard, BarrasHorizontais, Vazio } from '@/components/dados';
 import { PageHero } from '@/components/hero';
-import { Icones } from '@/components/icones';
 import { SeletorPeriodo } from '@/components/seletores';
 import { primeiroLeadEm } from '@/lib/db/metricas';
 import { FiltrosEventos } from '@/components/filtros-eventos';
@@ -112,7 +111,6 @@ export async function TelaEventos({
     <>
       <PageHero
         titulo="Últimos Eventos Enviados"
-        descricao="Histórico de eventos enviados à Meta CAPI para este cliente."
         acoes={<SeletorPeriodo minimo={minimo} />}
       />
 
@@ -136,8 +134,6 @@ export async function TelaEventos({
           rotulo="Eventos enviados"
           valor={fmtInt(enviados)}
           dica="Eventos aceitos pela API de Conversões da Meta no período."
-          icone={Icones.check}
-          tom="verde"
           atual={enviados}
           anterior={total(painel.por_status_anterior, 'SENT')}
         />
@@ -145,8 +141,6 @@ export async function TelaEventos({
           rotulo="Eventos com erro"
           valor={fmtInt(erros)}
           dica="Eventos que a Meta recusou. O motivo aparece na coluna Erro da tabela."
-          icone={Icones.info}
-          tom="vermelho"
           atual={erros}
           anterior={total(painel.por_status_anterior, 'ERROR')}
           melhorQuandoCai
@@ -155,8 +149,6 @@ export async function TelaEventos({
           rotulo="Pendentes"
           valor={fmtInt(pendentes)}
           dica="Eventos registrados que ainda não foram enviados à Meta."
-          icone={Icones.clock}
-          tom="ambar"
           atual={pendentes}
           anterior={total(painel.por_status_anterior, 'PENDING')}
           melhorQuandoCai
@@ -165,8 +157,6 @@ export async function TelaEventos({
           rotulo="Taxa de sucesso"
           valor={taxa === null ? '-' : `${fmtDec(taxa, 1)}%`}
           dica="Enviados dividido por enviados + com erro. Pendentes e duplicados ficam de fora: nenhum dos dois chegou a ser uma tentativa de envio."
-          icone={Icones.percent}
-          tom="verde"
           atual={taxa}
           anterior={taxaAnterior}
         />

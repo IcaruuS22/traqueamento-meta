@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { acaoLogout } from '@/lib/auth/actions';
 import type { SessaoUsuario } from '@/lib/auth/guard';
-import { IconesNav } from '@/components/icones';
+import { IconesMenu } from '@/components/icones';
 import { PRODUTOS, type Produto } from '@/lib/produtos';
 import {
   areasDoCliente,
@@ -14,11 +14,10 @@ import {
   localizaTela,
   type Area,
   type Destino,
-  type IdArea,
 } from '@/lib/navegacao';
 
 /**
- * Casca do app: menu lateral, barra superior e trilha de navegação.
+ * Casca do app: menu lateral e abas da área.
  *
  * O menu lateral lista as áreas do cliente; o que cada área contém aparece
  * como abas acima do conteúdo. O mapa das duas coisas está em
@@ -40,40 +39,6 @@ export type ClienteMenu = {
 const TEMA_KEY = 'painel_theme';
 const CLIENTE_KEY = 'painel_ultimo_cliente';
 
-function iniciais(nome: string): string {
-  const partes = nome.trim().split(/\s+/).filter(Boolean);
-  if (partes.length === 0) return '?';
-  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
-  return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
-}
-
-const ICONES_AREA: Partial<Record<IdArea, (p?: { className?: string }) => React.ReactElement>> =
-  {
-    inicio: IconesNav.metricas,
-    anuncios: IconesNav.campanhas,
-    leads: IconesNav.rastreamento,
-  };
-
-/**
- * Telas que ocupam a largura toda da janela, em vez dos 1360px do resto
- * do painel.
- *
- * O limite padrão existe para não esticar texto corrido: linha longa
- * demais cansa de ler. Os quadros do CRM e a tabela de Campanhas não
- * são texto corrido, são colunas de largura fixa — as dos quadros têm
- * 270px, e a tabela tem 19 colunas. Limitar essas telas a 1360px não melhora
- * leitura nenhuma: só empurra coluna para a rolagem horizontal enquanto
- * sobra tela vazia dos dois lados.
- *
- * A chave é o resto da rota depois do cliente.
- */
-const TELAS_LARGAS = new Set([
-  'formularios/crm',
-  'whatsapp/crm',
-  'campanhas',
-  'campanhas/verba',
-]);
-
 export function CascaPainel({
   usuario,
   clientes,
@@ -88,14 +53,11 @@ export function CascaPainel({
   const router = useRouter();
   const canal = params.get('channel') ?? 'geral';
 
-  const [recolhido, setRecolhido] = useState(false);
   const [gaveta, setGaveta] = useState(false);
   const [tema, setTema] = useState<'dark' | 'light'>('dark');
-  const [sino, setSino] = useState(false);
   // Último cliente aberto. "Todos os clientes", Configurações e Ajuda não
   // vivem dentro de um cliente, e sem isto a barra perderia as áreas dele.
   const [ultimoCliente, setUltimoCliente] = useState<string | null>(null);
-  const campoBusca = useRef<HTMLInputElement>(null);
 
   // O tema já foi aplicado antes da pintura pelo script do layout raiz;
   // aqui só espelhamos o valor para o ícone sair certo.
@@ -121,13 +83,10 @@ export function CascaPainel({
     setGaveta(false);
   }, [pathname]);
 
-  // ⌘K / Ctrl+K foca a busca, igual ao painel.
+  // Esc fecha a gaveta do celular.
   useEffect(() => {
     function aoTeclar(ev: KeyboardEvent) {
-      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') {
-        ev.preventDefault();
-        campoBusca.current?.focus();
-      }
+      if (ev.key === 'Escape') setGaveta(false);
     }
     window.addEventListener('keydown', aoTeclar);
     return () => window.removeEventListener('keydown', aoTeclar);
@@ -181,7 +140,7 @@ export function CascaPainel({
   // o último visitado, senão o primeiro da lista. Só entra o que ainda
   // está na lista de clientes do usuário — acesso revogado não deve
   // sobreviver no localStorage. Fica separado de `clienteAtivo` de
-  // propósito: quem manda nas migalhas e no item destacado continua sendo
+  // propósito: quem manda nas abas e no item destacado continua sendo
   // a URL, e em /admin não há cliente nenhum aberto.
   const clienteExibido = useMemo(() => {
     if (clienteAtivo) return clienteAtivo;
@@ -197,39 +156,6 @@ export function CascaPainel({
 
   const restoDaRota = clienteAtivo ? segmentos.slice(2).join('/') : '';
   const local = clienteAtivo ? localizaTela(areas, restoDaRota, canal) : null;
-  const rotuloForaDoCliente = pathname.startsWith('/admin/usuarios')
-    ? 'Usuários'
-    : pathname.startsWith('/admin/clientes/novo')
-      ? 'Novo cliente'
-      : pathname.startsWith('/admin')
-        ? 'Configurações'
-        : pathname.startsWith('/app/tutorial')
-          ? 'Ajuda'
-          : 'Todos os clientes';
-  const migalhas = clienteAtivo
-    ? [
-        clienteAtivo.account_name,
-        ...(local
-          ? [local.area.rotulo, local.aba.rotulo, local.sub?.rotulo].filter(
-              (v, i, lista): v is string => !!v && lista.indexOf(v) === i,
-            )
-          : []),
-      ]
-    : [rotuloForaDoCliente];
-
-  const telaLarga = clienteAtivo ? TELAS_LARGAS.has(restoDaRota) : pathname === '/app';
-
-  const emClientes = pathname === '/app';
-  const buscaAtual = params.get('q') ?? '';
-
-  const aoBuscar = (valor: string) => {
-    const busca = new URLSearchParams(emClientes ? params.toString() : '');
-    if (valor) busca.set('q', valor);
-    else busca.delete('q');
-    const qs = busca.toString();
-    router.replace(`/app${qs ? `?${qs}` : ''}`);
-  };
-
   // Período escolhido acompanha a troca de tela — sem isso, sair do Início
   // para Campanhas jogaria a pessoa no padrão.
   const filtros = new URLSearchParams();
@@ -249,67 +175,47 @@ export function CascaPainel({
     router.push(hrefDestino(nome, destino, filtros));
   };
 
-  const itemArea = (area: Area) => {
-    const ativo = local?.area.id === area.id;
-    const Icone = ICONES_AREA[area.id];
-    return (
-      <Link
-        key={area.id}
-        href={href(area.entrada)}
-        title={area.rotulo}
-        aria-current={ativo ? 'page' : undefined}
-        className={`nav-item${ativo ? ' active' : ''}`}
-      >
-        {Icone ? <Icone /> : <i className="nav-dot" data-produto={area.id} aria-hidden="true" />}
-        <span>{area.rotulo}</span>
-      </Link>
-    );
-  };
-
-  const itemPrincipal = (
+  const item = (
     destino: string,
     rotulo: string,
     Icone: (p?: { className?: string }) => React.ReactElement,
     ativo: boolean,
+    contagem?: number,
   ) => (
     <Link
-      key={destino}
+      key={rotulo}
       href={destino}
       title={rotulo}
       aria-current={ativo ? 'page' : undefined}
       className={`nav-item${ativo ? ' active' : ''}`}
+      onClick={() => setGaveta(false)}
     >
       <Icone />
       <span>{rotulo}</span>
+      {contagem === undefined ? null : <em className="nav-chip">{contagem}</em>}
     </Link>
   );
 
+  const itemArea = (area: Area) =>
+    item(href(area.entrada), area.rotulo, IconesMenu[area.id], local?.area.id === area.id);
+
+  const dasAreas = areas.filter((a) => !a.produto);
+  const dosProdutos = areas.filter((a) => a.produto);
+  const inicial = usuario.nome.trim().charAt(0).toUpperCase() || '?';
+
   return (
     <div className="app-shell">
-      <aside
-        className={`sidebar${recolhido ? ' sidebar-collapsed' : ''}${gaveta ? ' drawer-open' : ''}`}
-      >
-        <div className="sidebar-inner">
-          <div className="brand-block">
-            <div className="logo-mark">
-              <IconesNav.logo />
-            </div>
-            <div className="brand-text">
-              <span className="text-heading-brand">Trakeamento</span>
-              <span className="text-body-regular">
-                {usuario.papel === 'admin' ? 'Painel Admin' : 'Painel'}
-              </span>
-            </div>
+      <aside className={`sidebar${gaveta ? ' drawer-open' : ''}`}>
+        <div className="brand-block">
+          <div className="logo-mark" aria-hidden="true">
+            T
           </div>
-
-          {clienteExibido ? (
-            <div className="nav-client-divider">
-              <label className="nav-client-label" htmlFor="seletor-cliente">
-                Cliente
-              </label>
+          <div className="brand-text">
+            <span className="brand-nome">Trakeamento</span>
+            {clienteExibido ? (
               <select
-                id="seletor-cliente"
-                className="field nav-client-select"
+                className="brand-cliente"
+                aria-label="Cliente"
                 value={clienteExibido.client_db_name}
                 onChange={(ev) => aoTrocarCliente(ev.target.value)}
               >
@@ -324,69 +230,61 @@ export function CascaPainel({
                   </option>
                 ))}
               </select>
-            </div>
-          ) : null}
-
-          <nav className="nav-list">
-            {itemPrincipal('/app', 'Todos os clientes', IconesNav.usuarios, pathname === '/app')}
-            {areas.length ? (
-              <>
-                <div className="nav-section-label">Cliente</div>
-                {areas.filter((a) => !a.produto).map(itemArea)}
-                {areas.some((a) => a.produto) ? (
-                  <div className="nav-section-label">Produtos</div>
-                ) : null}
-                {areas.filter((a) => a.produto).map(itemArea)}
-              </>
-            ) : null}
-          </nav>
-
-          {/* Configurações, cadastro e Ajuda ficam presos ao pé da barra: são
-              destinos ocasionais, e no meio do menu disputavam espaço com a
-              navegação do cliente. */}
-          <div className="nav-bottom">
-            {admin
-              ? itemPrincipal(
-                  '/admin',
-                  'Configurações',
-                  IconesNav.configEventos,
-                  pathname.startsWith('/admin') && !pathname.startsWith('/admin/clientes/novo'),
-                )
-              : null}
-            {admin
-              ? itemPrincipal(
-                  '/admin/clientes/novo',
-                  'Novo cliente',
-                  IconesNav.paginas,
-                  pathname.startsWith('/admin/clientes/novo'),
-                )
-              : null}
-            {itemPrincipal(
-              '/app/tutorial',
-              'Ajuda',
-              IconesNav.tutorial,
-              pathname === '/app/tutorial',
+            ) : (
+              <span className="brand-sub">Painel</span>
             )}
           </div>
+        </div>
 
-          <div className="sidebar-footer">
-            <div className="profile-pill">
-              <div className="avatar-circle">{iniciais(usuario.nome)}</div>
-              <div className="profile-text">
-                <span className="text-heading-brand">{usuario.nome}</span>
-                <span className="text-body-regular">
-                  {usuario.papel === 'admin' ? 'Administração' : 'Acesso de cliente'}
-                </span>
-              </div>
+        <nav className="nav-list" aria-label="Menu principal">
+          <div className="nav-grupo">
+            <div className="nav-section-label">Agência</div>
+            {item('/app', 'Todos os clientes', IconesMenu.clientes, pathname === '/app', clientes.length)}
+          </div>
+          {dasAreas.length ? (
+            <div className="nav-grupo">
+              <div className="nav-section-label">Cliente</div>
+              {dasAreas.map(itemArea)}
             </div>
+          ) : null}
+          {dosProdutos.length ? (
+            <div className="nav-grupo">
+              <div className="nav-section-label">Produtos</div>
+              {dosProdutos.map(itemArea)}
+            </div>
+          ) : null}
+          <div className="nav-grupo">
+            <div className="nav-section-label">{admin ? 'Administração' : 'Suporte'}</div>
+            {admin
+              ? item('/admin', 'Configurações', IconesMenu.configuracoes, pathname.startsWith('/admin'))
+              : null}
+            {item('/app/tutorial', 'Ajuda', IconesMenu.ajuda, pathname === '/app/tutorial')}
+          </div>
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="avatar-circle" aria-hidden="true">
+            {inicial}
+          </div>
+          <div className="profile-text">
+            <span>{usuario.nome}</span>
+            <span>{admin ? 'Administração' : 'Acesso de cliente'}</span>
+          </div>
+          <div className="footer-acoes">
             <button
               type="button"
-              className="icon-btn btn-collapse"
-              onClick={() => setRecolhido((v) => !v)}
-              aria-label={recolhido ? 'Expandir menu' : 'Recolher menu'}
+              className="icon-btn"
+              onClick={trocaTema}
+              aria-label="Alternar tema claro/escuro"
+              title="Alternar tema"
             >
-              <IconesNav.recolher />
+              {tema === 'dark' ? <IconesMenu.lua /> : <IconesMenu.sol />}
             </button>
+            <form action={acaoLogout}>
+              <button type="submit" className="icon-btn" aria-label="Sair" title="Sair">
+                <IconesMenu.sair />
+              </button>
+            </form>
           </div>
         </div>
       </aside>
@@ -398,87 +296,17 @@ export function CascaPainel({
       />
 
       <div className="main-col">
-        <header className="topheader">
-          <button
-            type="button"
-            className="icon-btn mobile-only"
-            onClick={() => setGaveta((v) => !v)}
-            aria-label="Abrir menu"
-            aria-expanded={gaveta}
-          >
-            <IconesNav.menu />
-          </button>
+        <button
+          type="button"
+          className="burger"
+          onClick={() => setGaveta(true)}
+          aria-label="Abrir menu"
+          aria-expanded={gaveta}
+        >
+          <IconesMenu.menu width={18} height={18} />
+        </button>
 
-          <div className="header-search">
-            <IconesNav.busca />
-            <input
-              ref={campoBusca}
-              type="text"
-              defaultValue={buscaAtual}
-              onChange={(ev) => aoBuscar(ev.target.value)}
-              placeholder="Buscar cliente por nome, Ad Account ou CRM Account..."
-              aria-label="Buscar cliente"
-            />
-            <span className="kbd-chip text-body-small">⌘K</span>
-          </div>
-
-          <div className="header-spacer" />
-
-          <div className="header-actions">
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={trocaTema}
-              aria-label="Alternar tema claro/escuro"
-            >
-              {tema === 'dark' ? <IconesNav.lua /> : <IconesNav.sol />}
-            </button>
-
-            <div className="dropdown-wrap">
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setSino((v) => !v)}
-                aria-label="Notificações"
-                aria-expanded={sino}
-              >
-                <IconesNav.sino />
-              </button>
-              {sino ? (
-                <div className="dropdown-panel text-body-regular">
-                  Nenhuma notificação no momento.
-                </div>
-              ) : null}
-            </div>
-
-            <form action={acaoLogout}>
-              <button type="submit" className="icon-btn" aria-label="Sair">
-                <IconesNav.sair />
-              </button>
-            </form>
-          </div>
-        </header>
-
-        <div className="breadcrumb-bar">
-          <Link href="/app" className="crumb-link">
-            Painel
-          </Link>
-          <span className="crumb-sep">
-            <IconesNav.crumbSep />
-          </span>
-          {migalhas.map((texto, i) => (
-            <Fragment key={texto}>
-              {i > 0 ? (
-                <span className="crumb-sep">
-                  <IconesNav.crumbSep />
-                </span>
-              ) : null}
-              <span className="crumb-current">{texto}</span>
-            </Fragment>
-          ))}
-        </div>
-
-        <main className={telaLarga ? 'main-content main-content--larga' : 'main-content'}>
+        <main className="main-content">
           {local && local.area.abas.length > 1 ? (
             <nav className="abas" aria-label={`Telas de ${local.area.rotulo}`}>
               {local.area.abas.map((aba) => {

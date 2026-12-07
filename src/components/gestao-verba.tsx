@@ -238,7 +238,7 @@ export function GestaoVerba({
                           </button>
                           <button
                             type="button"
-                            className="btn btn-ghost btn-sm text-red-600"
+                            className="btn btn-ghost btn-sm text-red-700"
                             onClick={() => setExcluindo(c)}
                           >
                             Excluir
@@ -267,7 +267,7 @@ export function GestaoVerba({
         ) : (
           <>
             {semCategoria > 0 ? (
-              <p className="mb-3 text-xs text-amber-600">
+              <p className="mb-3 text-xs text-amber-700">
                 {semCategoria === 1
                   ? '1 campanha ainda sem categoria: o gasto dela aparece solto no card da Visão geral.'
                   : `${semCategoria} campanhas ainda sem categoria: o gasto delas aparece solto no card da Visão geral.`}

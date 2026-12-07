@@ -46,7 +46,7 @@ export function EditorVerba({
       </div>
       {aConfirmar ? <span className="editor-verba-nota">Repetido do mês anterior</span> : null}
       {estado.erro ? (
-        <span role="alert" className="editor-verba-nota text-red-500">
+        <span role="alert" className="editor-verba-nota text-red-700">
           {estado.erro}
         </span>
       ) : null}

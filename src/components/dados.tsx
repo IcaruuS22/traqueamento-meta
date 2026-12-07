@@ -1,6 +1,5 @@
-import type { ReactElement } from 'react';
 import { fmtInt, fmtDec, fmtDuracao, variacao } from '@/lib/format';
-import { Icones, type PropsSvg } from '@/components/icones';
+import { Icones } from '@/components/icones';
 import type { RankingPerdas } from '@/lib/perdas';
 
 /**
@@ -83,7 +82,7 @@ export function BadgeVariacao({
     if (a === 0) return null;
     return (
       <span className="kpi-delta up">
-        <Icones.trendUp /> novo
+        ↑ novo
       </span>
     );
   }
@@ -96,17 +95,17 @@ export function BadgeVariacao({
 
   return (
     <span className={`kpi-delta ${bom ? 'up' : 'down'}`}>
-      {subiu ? <Icones.trendUp /> : <Icones.trendDown />} {fmtDec(Math.abs(pct), 1)}%
+      {subiu ? '↑' : '↓'} {fmtDec(Math.abs(pct), 1)}%
     </span>
   );
 }
 
-/** Sparkline de 72×28 no canto do cartão de KPI, igual ao painel. */
+/** Sparkline de 72×30 no canto do cartão de KPI, igual ao painel. */
 export function Sparkline({ valores }: { valores: number[] }) {
   if (valores.length < 2) return null;
 
   const L = 72;
-  const A = 28;
+  const A = 30;
   const pad = 2;
   const max = Math.max(...valores, 1);
   const min = Math.min(...valores, 0);
@@ -127,7 +126,7 @@ export function Sparkline({ valores }: { valores: number[] }) {
         points={pontos}
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="1.5"
         strokeLinejoin="round"
         strokeLinecap="round"
       />
@@ -135,54 +134,42 @@ export function Sparkline({ valores }: { valores: number[] }) {
   );
 }
 
-/**
- * Cor do ícone do card quando a métrica tem uma cor de referência:
- * verde para dinheiro que entra e resultado, âmbar para custo e espera,
- * vermelho para falha. Métrica de volume — leads, alcance, frequência —
- * não tem cor própria e fica no azul da marca, que é o padrão.
- */
-export type TomKpi = 'verde' | 'ambar' | 'vermelho';
-
 export function KpiCard({
   rotulo,
   valor,
   dica,
-  icone,
-  tom,
   atual,
   anterior,
   melhorQuandoCai,
   destaque,
   spark,
+  chip,
 }: {
   rotulo: string;
   valor: string;
   dica?: string;
-  icone?: (props?: PropsSvg) => ReactElement;
-  tom?: TomKpi;
   atual?: unknown;
   anterior?: unknown;
   melhorQuandoCai?: boolean;
   /** Pinta o valor de verde — o painel usa em taxa de conversão boa. */
   destaque?: boolean;
   spark?: number[];
+  /** Etiqueta de contexto sob o valor, quando não há variação a mostrar. */
+  chip?: { texto: string; tom?: 'verde' | 'vermelho' | 'ambar' | 'neutro' };
 }) {
-  const Icone = icone ?? Icones.target;
   return (
     <div className="kpi-card">
-      <div className={`kpi-icon-box${tom ? ` tom-${tom}` : ''}`}>
-        <Icone />
-      </div>
-      <p className="label text-label-caps">
-        {rotulo}
-        {dica ? <InfoTip dica={dica} /> : null}
-      </p>
-      <p className={`value text-kpi-value${destaque ? ' ok' : ''}`}>
-        {valor}
+      <div className="kpi-corpo">
+        <p className="label">
+          {rotulo}
+          {dica ? <InfoTip dica={dica} /> : null}
+        </p>
+        <p className={`value text-kpi-value${destaque ? ' ok' : ''}`}>{valor}</p>
         {anterior !== undefined && anterior !== null ? (
           <BadgeVariacao atual={atual} anterior={anterior} melhorQuandoCai={melhorQuandoCai} />
         ) : null}
-      </p>
+        {chip ? <span className={`kpi-chip selo-${chip.tom ?? 'neutro'}`}>{chip.texto}</span> : null}
+      </div>
       {spark && spark.length > 1 ? (
         <div className="kpi-spark">
           <Sparkline valores={spark} />
