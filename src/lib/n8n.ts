@@ -1,6 +1,8 @@
 import 'server-only';
 import { env } from '@/lib/env';
 import { HttpError } from '@/lib/http';
+import { leConfiguracoes } from '@/lib/db/configuracoes';
+import { WEBHOOKS_N8N, urlPadraoN8n, type WebhookN8n } from '@/lib/n8n-urls';
 
 /**
  * Chamada aos dois webhooks que continuam no n8n.
@@ -35,19 +37,37 @@ export type RespostaN8n = {
  * esse desfecho como sucesso evita que um segundo clique vire alerta
  * vermelho para o usuário.
  */
+/**
+ * URL do webhook: a gravada em Configurações > Integrações, se houver;
+ * senão a montada a partir de N8N_WEBHOOK_BASE_URL.
+ */
+export async function urlDoWebhook(caminho: WebhookN8n): Promise<string | null> {
+  try {
+    const { valores } = await leConfiguracoes([WEBHOOKS_N8N[caminho].chave]);
+    const gravada = valores.get(WEBHOOKS_N8N[caminho].chave);
+    if (gravada) return gravada;
+  } catch (erro) {
+    // Falha ao ler o banco central não deve derrubar a chamada: segue
+    // com a variável de ambiente.
+    console.error('[n8n] falha ao ler a URL configurada, usando a variável de ambiente', erro);
+  }
+  return process.env.N8N_WEBHOOK_BASE_URL ? urlPadraoN8n(env.n8n.baseUrl, caminho) : null;
+}
+
 export async function disparaWebhook(
-  caminho: 'sync-meta-agora' | 'campanhas-importar-historico',
+  caminho: WebhookN8n,
   clientDb: string,
   timeoutMs: number,
 ): Promise<RespostaN8n> {
-  if (!env.n8n.configurado) {
+  const base = await urlDoWebhook(caminho);
+  if (!base || !process.env.N8N_WEBHOOK_TOKEN) {
     throw new HttpError(
       503,
-      'Integração com o n8n não configurada neste ambiente (N8N_WEBHOOK_BASE_URL e N8N_WEBHOOK_TOKEN).',
+      'Integração com o n8n não configurada. Informe a URL em Configurações > Integrações e confira N8N_WEBHOOK_TOKEN.',
     );
   }
 
-  const url = `${env.n8n.baseUrl}/painel-api/${caminho}?${PARAM_CLIENTE}=${encodeURIComponent(clientDb)}`;
+  const url = `${base}?${PARAM_CLIENTE}=${encodeURIComponent(clientDb)}`;
 
   let resposta: Response;
   try {
@@ -63,7 +83,7 @@ export async function disparaWebhook(
       cache: 'no-store',
     });
   } catch (erro) {
-    console.error(`[n8n] falha ao chamar ${caminho}:`, erro);
+    console.error(`[n8n] falha ao chamar ${caminho} (${new URL(base).host}):`, erro);
     const tempoEsgotado = erro instanceof Error && erro.name === 'TimeoutError';
     throw new HttpError(
       504,

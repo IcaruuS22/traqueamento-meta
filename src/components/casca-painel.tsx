@@ -37,7 +37,6 @@ export type ClienteMenu = {
 };
 
 const TEMA_KEY = 'painel_theme';
-const CLIENTE_KEY = 'painel_ultimo_cliente';
 
 export function CascaPainel({
   usuario,
@@ -55,9 +54,6 @@ export function CascaPainel({
 
   const [gaveta, setGaveta] = useState(false);
   const [tema, setTema] = useState<'dark' | 'light'>('dark');
-  // Último cliente aberto. "Todos os clientes", Configurações e Ajuda não
-  // vivem dentro de um cliente, e sem isto a barra perderia as áreas dele.
-  const [ultimoCliente, setUltimoCliente] = useState<string | null>(null);
 
   // O tema já foi aplicado antes da pintura pelo script do layout raiz;
   // aqui só espelhamos o valor para o ícone sair certo.
@@ -118,37 +114,14 @@ export function CascaPainel({
     [segCliente, clientes],
   );
 
-  useEffect(() => {
-    if (segCliente) {
-      setUltimoCliente(segCliente);
-      try {
-        localStorage.setItem(CLIENTE_KEY, segCliente);
-      } catch {
-        // Navegador sem storage: a barra cai no primeiro cliente da lista.
-      }
-      return;
-    }
-    try {
-      const salvo = localStorage.getItem(CLIENTE_KEY);
-      if (salvo) setUltimoCliente(salvo);
-    } catch {
-      // idem
-    }
-  }, [segCliente]);
-
-  // De qual cliente são as áreas da barra: o da URL quando existe, senão
-  // o último visitado, senão o primeiro da lista. Só entra o que ainda
-  // está na lista de clientes do usuário — acesso revogado não deve
-  // sobreviver no localStorage. Fica separado de `clienteAtivo` de
-  // propósito: quem manda nas abas e no item destacado continua sendo
-  // a URL, e em /admin não há cliente nenhum aberto.
-  const clienteExibido = useMemo(() => {
-    if (clienteAtivo) return clienteAtivo;
-    const alvo = ultimoCliente ?? clientes[0]?.client_db_name;
-    return clientes.find((c) => c.client_db_name === alvo) ?? null;
-  }, [clienteAtivo, ultimoCliente, clientes]);
-
+  // Dentro de um cliente o menu mostra só o que é dele; fora (lista de
+  // clientes, Configurações, Ajuda) não há cliente escolhido. Quem não é
+  // administrador e tem um único cliente fica sempre dentro dele, senão a
+  // Ajuda deixaria a pessoa sem caminho de volta.
   const admin = usuario.papel === 'admin';
+  const clienteExibido =
+    clienteAtivo ?? (!admin && clientes.length === 1 ? clientes[0]! : null);
+
   const areas = useMemo(
     () => (clienteExibido ? areasDoCliente(clienteExibido.produtos ?? PRODUTOS, admin) : []),
     [clienteExibido, admin],
@@ -167,6 +140,10 @@ export function CascaPainel({
     hrefDestino(clienteExibido?.client_db_name ?? '', destino, filtros);
 
   const aoTrocarCliente = (nome: string) => {
+    if (!nome) {
+      router.push('/app');
+      return;
+    }
     const novo = clientes.find((c) => c.client_db_name === nome);
     if (!novo) return;
     const destino = clienteAtivo
@@ -207,40 +184,43 @@ export function CascaPainel({
     <div className="app-shell">
       <aside className={`sidebar${gaveta ? ' drawer-open' : ''}`}>
         <div className="brand-block">
-          <div className="logo-mark" aria-hidden="true">
+          <Link
+            href="/app"
+            className="logo-mark"
+            aria-label="Todos os clientes"
+            title="Todos os clientes"
+          >
             T
-          </div>
+          </Link>
           <div className="brand-text">
             <span className="brand-nome">Trakeamento</span>
-            {clienteExibido ? (
-              <select
-                className="brand-cliente"
-                aria-label="Cliente"
-                value={clienteExibido.client_db_name}
-                onChange={(ev) => aoTrocarCliente(ev.target.value)}
-              >
-                {clientes.some((c) => c.client_db_name === clienteExibido.client_db_name) ? null : (
-                  <option value={clienteExibido.client_db_name}>
-                    {clienteExibido.account_name}
-                  </option>
-                )}
-                {clientes.map((c) => (
-                  <option key={c.client_db_name} value={c.client_db_name}>
-                    {c.account_name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="brand-sub">Painel</span>
-            )}
+            <select
+              className="brand-cliente"
+              aria-label="Cliente"
+              value={clienteExibido?.client_db_name ?? ''}
+              onChange={(ev) => aoTrocarCliente(ev.target.value)}
+            >
+              <option value="">Todos os clientes</option>
+              {clienteExibido &&
+              !clientes.some((c) => c.client_db_name === clienteExibido.client_db_name) ? (
+                <option value={clienteExibido.client_db_name}>{clienteExibido.account_name}</option>
+              ) : null}
+              {clientes.map((c) => (
+                <option key={c.client_db_name} value={c.client_db_name}>
+                  {c.account_name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
         <nav className="nav-list" aria-label="Menu principal">
-          <div className="nav-grupo">
-            <div className="nav-section-label">Agência</div>
-            {item('/app', 'Todos os clientes', IconesMenu.clientes, pathname === '/app', clientes.length)}
-          </div>
+          {clienteExibido ? null : (
+            <div className="nav-grupo">
+              <div className="nav-section-label">Agência</div>
+              {item('/app', 'Todos os clientes', IconesMenu.clientes, pathname === '/app', clientes.length)}
+            </div>
+          )}
           {dasAreas.length ? (
             <div className="nav-grupo">
               <div className="nav-section-label">Cliente</div>

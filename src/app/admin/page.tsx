@@ -36,6 +36,12 @@ const ATALHOS = [
       'Cria o banco isolado do cliente e registra a conta no catálogo central.',
     icone: IconesNav.novoCliente,
   },
+  {
+    href: '/admin/integracoes',
+    titulo: 'Integrações',
+    descricao: 'Endereços dos webhooks do n8n usados para sincronizar a Meta e importar histórico.',
+    icone: IconesNav.configEventos,
+  },
 ];
 
 export default async function PaginaAdmin() {

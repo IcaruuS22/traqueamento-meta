@@ -1,9 +1,10 @@
 'use client';
 
-import { startTransition, useActionState } from 'react';
-import { acaoAdicionarProduto } from '@/lib/acoes/clientes';
+import { startTransition, useActionState, useCallback, useState } from 'react';
+import { acaoAdicionarProduto, acaoRemoverProduto } from '@/lib/acoes/clientes';
 import type { EstadoFormulario } from '@/lib/auth/actions';
 import { Alerta } from '@/components/form';
+import { DialogoConfirma } from '@/components/dialogo-confirma';
 import { PRODUTOS, ROTULO_PRODUTO, type Produto } from '@/lib/produtos';
 import { CamposDoProduto } from './campos-produto';
 
@@ -24,6 +25,19 @@ export function ProdutosCliente({
   produtos: Produto[];
   definidos: boolean;
 }) {
+  const [estado, remove, removendo] = useActionState<EstadoFormulario, FormData>(acaoRemoverProduto, {});
+  const [aRemover, setARemover] = useState<Produto | null>(null);
+  const cancela = useCallback(() => setARemover(null), []);
+
+  function confirma() {
+    if (!aRemover) return;
+    const dados = new FormData();
+    dados.set('client_db', banco);
+    dados.set('produto', aRemover);
+    setARemover(null);
+    startTransition(() => remove(dados));
+  }
+
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -32,6 +46,18 @@ export function ProdutosCliente({
           produtos.map((p) => (
             <span key={p} className="conexao-selo conexao-selo-ativo !mt-0">
               {ROTULO_PRODUTO[p]}
+              {produtos.length > 1 ? (
+                <button
+                  type="button"
+                  className="ml-1.5 cursor-pointer"
+                  aria-label={`Remover ${ROTULO_PRODUTO[p]}`}
+                  title={`Remover ${ROTULO_PRODUTO[p]}`}
+                  disabled={removendo}
+                  onClick={() => setARemover(p)}
+                >
+                  ×
+                </button>
+              ) : null}
             </span>
           ))
         ) : (
@@ -44,6 +70,18 @@ export function ProdutosCliente({
           Adicionar um produto grava a lista.
         </p>
       ) : null}
+
+      {estado.erro ? <Alerta tipo="erro">{estado.erro}</Alerta> : null}
+      {estado.sucesso ? <Alerta tipo="sucesso">{estado.sucesso}</Alerta> : null}
+      <DialogoConfirma
+        aberto={aRemover !== null}
+        titulo={aRemover ? `Remover ${ROTULO_PRODUTO[aRemover]}?` : ''}
+        texto="As telas deste produto saem do menu do cliente. Cadastro, histórico e coleta continuam. Para voltar, será preciso adicionar o produto e informar os dados de novo."
+        rotuloConfirma="Remover"
+        perigo
+        onConfirma={confirma}
+        onCancela={cancela}
+      />
 
       {PRODUTOS.map((p) => (
         <AdicionarProduto key={p} banco={banco} produto={p} ativo={produtos.includes(p)} />

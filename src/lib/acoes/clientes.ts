@@ -272,6 +272,56 @@ export async function acaoCriarCliente(
 }
 
 /**
+ * Tira um produto do cliente. Só muda a lista que decide o que aparece no
+ * painel: conta do Kommo, conexão de WhatsApp, sites e histórico ficam
+ * gravados, e a coleta continua. A lista não pode ficar vazia, porque
+ * vazio significa "não definido" e voltaria a ser deduzida do cadastro.
+ */
+export async function acaoRemoverProduto(
+  _estado: EstadoFormulario,
+  form: FormData,
+): Promise<EstadoFormulario> {
+  const admin = await requireAdmin();
+
+  const parsed = schemaAdicionarProduto.safeParse({
+    client_db: form.get('client_db'),
+    produto: form.get('produto'),
+  });
+  if (!parsed.success) return { erro: parsed.error.issues[0]?.message ?? 'Dados inválidos' };
+  const produto = parsed.data.produto as Produto;
+  const rotulo = ROTULO_PRODUTO[produto];
+
+  const conta = await buscaAdAccount(parsed.data.client_db);
+  if (!conta) return { erro: 'Cliente não encontrado no catálogo.' };
+  const banco = conta.client_db_name;
+
+  const atual = await buscaProdutosDoCliente(banco);
+  if (!atual.produtos.includes(produto)) return { erro: `${rotulo} não está ativo para este cliente.` };
+  const novos = atual.produtos.filter((p) => p !== produto);
+  if (!novos.length) return { erro: 'O cliente precisa de ao menos um produto.' };
+
+  try {
+    await salvaProdutos(banco, novos);
+  } catch (erro) {
+    if (lacunaDeEsquema(erro)) return { erro: MSG_SEM_COLUNA_PRODUTOS };
+    console.error('[clientes] falha ao remover produto', banco, produto, erro);
+    return { erro: `Não foi possível remover ${rotulo}.` };
+  }
+
+  await registraAuditoria({
+    userId: admin.id,
+    userEmail: admin.email,
+    acao: ACOES.CLIENTE_PRODUTO_REMOVIDO,
+    clientDb: banco,
+    detalhe: { produto, produtos: novos },
+  });
+
+  revalidatePath('/app', 'layout');
+  revalidatePath('/admin', 'layout');
+  return { sucesso: `${rotulo} removido do painel deste cliente.` };
+}
+
+/**
  * Produto adicionado a um cliente que já existe.
  *
  * Pede os mesmos dados iniciais do cadastro (`leDadosDosProdutos`) e só
