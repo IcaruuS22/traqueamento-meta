@@ -171,7 +171,7 @@ export default async function PaginaVisaoGeral({
 
   // A checagem se repete aqui mesmo já existindo no layout: no Next,
   // layout e página são renderizados de forma independente.
-  const { usuario, conta, db } = await requireClientAccessPagina(decodeURIComponent(cliente));
+  const { conta, db } = await requireClientAccessPagina(decodeURIComponent(cliente));
 
   const um = (chave: string) => {
     const v = busca[chave];
