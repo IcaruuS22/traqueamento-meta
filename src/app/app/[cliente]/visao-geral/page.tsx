@@ -33,7 +33,6 @@ import { ListaLeads } from '@/components/lista-leads';
 import { SeletorMetricas } from '@/components/seletor-metricas';
 import { BotoesMeta } from '@/components/botoes-meta';
 import { ExportarPdf } from '@/components/exportar-pdf';
-import { CartaoVerba } from '@/components/cartao-verba';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Início | Trakeamento' };
@@ -78,7 +77,7 @@ function rotuloGrafico(range: string, periodo: Parameters<typeof rotuloPeriodo>[
 }
 
 const TITULOS: Record<Canal, { titulo: string; descricao: string }> = {
-  geral: { titulo: 'Início', descricao: 'Verba do mês, o que precisa de ação e os resultados.' },
+  geral: { titulo: 'Início', descricao: 'O que precisa de ação e os resultados.' },
   form: {
     titulo: 'Resultados dos Formulários',
     descricao: 'Leads de formulário instantâneo e eventos enviados para a Meta.',
@@ -109,10 +108,13 @@ async function buscaVerbaDoInicio(clientDb: string, db: BancoCliente) {
 function PrecisaDeAtencao({
   cliente,
   orcamento,
+  aConfirmar,
   alertas,
 }: {
   cliente: string;
   orcamento: Orcamento;
+  /** A verba do mês é a repetida do mês anterior e ninguém confirmou. */
+  aConfirmar: boolean;
   alertas: AlertaCliente[];
 }) {
   const base = `/app/${encodeURIComponent(cliente)}`;
@@ -127,9 +129,16 @@ function PrecisaDeAtencao({
       destino: 'campanhas/verba',
     });
   }
+  if (aConfirmar) {
+    itens.push({
+      tom: 'aviso',
+      texto: 'Confirmar a verba do mês (repetida do mês anterior)',
+      destino: 'campanhas/verba',
+    });
+  }
 
   return (
-    <Card titulo="Precisa de atenção" className="mt-4 mb-4">
+    <Card titulo="Precisa de atenção" className="mb-4">
       {itens.length === 0 ? (
         <p className="text-sm text-green-700">Tudo certo: verba no ritmo e nenhuma falha.</p>
       ) : (
@@ -222,21 +231,12 @@ export default async function PaginaVisaoGeral({
       />
 
       {verba ? (
-        <>
-          <CartaoVerba
-            orcamento={verba.orcamento}
-            banco={conta.client_db_name}
-            nome={conta.account_name}
-            admin={usuario.papel === 'admin'}
-            aConfirmar={verba.aConfirmar}
-            linkAjuste={`/app/${encodeURIComponent(conta.client_db_name)}/campanhas/verba`}
-          />
-          <PrecisaDeAtencao
-            cliente={conta.client_db_name}
-            orcamento={verba.orcamento}
-            alertas={verba.alertas}
-          />
-        </>
+        <PrecisaDeAtencao
+          cliente={conta.client_db_name}
+          orcamento={verba.orcamento}
+          aConfirmar={verba.aConfirmar}
+          alertas={verba.alertas}
+        />
       ) : null}
 
       <CorpoMetricas
