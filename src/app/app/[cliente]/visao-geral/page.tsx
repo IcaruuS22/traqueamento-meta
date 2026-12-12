@@ -32,6 +32,7 @@ import { SeletorPeriodo } from '@/components/seletores';
 import { ListaLeads } from '@/components/lista-leads';
 import { SeletorMetricas } from '@/components/seletor-metricas';
 import { BotoesMeta } from '@/components/botoes-meta';
+import { ResumoVerba } from '@/components/cartao-verba';
 import { ExportarPdf } from '@/components/exportar-pdf';
 
 export const dynamic = 'force-dynamic';
@@ -231,12 +232,19 @@ export default async function PaginaVisaoGeral({
       />
 
       {verba ? (
-        <PrecisaDeAtencao
-          cliente={conta.client_db_name}
-          orcamento={verba.orcamento}
-          aConfirmar={verba.aConfirmar}
-          alertas={verba.alertas}
-        />
+        <>
+          <ResumoVerba
+            orcamento={verba.orcamento}
+            link={`/app/${encodeURIComponent(conta.client_db_name)}/campanhas/verba`}
+            className="mb-4"
+          />
+          <PrecisaDeAtencao
+            cliente={conta.client_db_name}
+            orcamento={verba.orcamento}
+            aConfirmar={verba.aConfirmar}
+            alertas={verba.alertas}
+          />
+        </>
       ) : null}
 
       <CorpoMetricas

@@ -96,3 +96,51 @@ export function CartaoVerba({
     </Card>
   );
 }
+
+/** Resumo da verba do mês para o Início: uma linha de números e a barra. */
+export function ResumoVerba({
+  orcamento: o,
+  link,
+  className,
+}: {
+  orcamento: Orcamento;
+  /** Tela de verba, onde se edita e se vê o detalhe. */
+  link: string;
+  className?: string;
+}) {
+  const tom = TONS[o.recomendacao];
+  const temVerba = o.investimento > 0;
+  const pct = Math.round(o.consumo * 100);
+
+  return (
+    <Card
+      titulo={`Verba de ${o.mesRotulo}`}
+      className={className}
+      acessorio={
+        <Link href={link} className="btn btn-secondary btn-sm">
+          Ver verba
+        </Link>
+      }
+    >
+      <p className="text-sm">
+        {temVerba ? (
+          <>
+            <strong>{fmtBRL(o.gasto)}</strong> gastos de <strong>{fmtBRL(o.investimento)}</strong> (
+            {pct}%) · resta <strong>{fmtBRL(o.restante)}</strong>
+          </>
+        ) : (
+          <>
+            <strong>{fmtBRL(o.gasto)}</strong> gastos no mês · sem verba aprovada
+          </>
+        )}{' '}
+        · <strong className={tom.texto}>{ritmoDaVerba(o).texto}</strong>
+      </p>
+      {temVerba ? (
+        <div className="verba-barra">
+          <div className={`h-full ${tom.barra}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+          <i style={{ left: `${Math.round(marcaDoMes(o) * 100)}%` }} aria-hidden="true" />
+        </div>
+      ) : null}
+    </Card>
+  );
+}
