@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireAdminPagina } from '@/lib/auth/guard';
 import { PageHero } from '@/components/hero';
-import { Icones, IconesNav } from '@/components/icones';
+import { Icones, IconesMenu, IconesNav } from '@/components/icones';
 
 export const metadata: Metadata = { title: 'Administração | Trakeamento' };
 
@@ -17,6 +17,12 @@ export const metadata: Metadata = { title: 'Administração | Trakeamento' };
  */
 
 const ATALHOS = [
+  {
+    href: '/admin/saude',
+    titulo: 'Saúde',
+    descricao: 'Por cliente: token da Meta, último lead, última atualização e último erro.',
+    icone: IconesMenu.saude,
+  },
   {
     href: '/admin/usuarios',
     titulo: 'Usuários',
