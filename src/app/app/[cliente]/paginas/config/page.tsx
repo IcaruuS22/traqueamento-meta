@@ -9,7 +9,7 @@ import { PLATAFORMAS, ROTULO_PLATAFORMA } from '@/lib/paginas-web';
 import { rotuloRolagem } from '@/lib/paginas-rolagem';
 import { PageHero } from '@/components/hero';
 import { Alerta } from '@/components/form';
-import { Copiavel, ExcluirSite, FormularioSite, TestEventCode, TrocarToken } from './formularios-site';
+import { Copiavel, EventosPersonalizados, ExcluirSite, FormularioSite, TestEventCode, TrocarToken } from './formularios-site';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Configuração (Página de vendas) | Trakeamento' };
@@ -136,6 +136,19 @@ export default async function PaginaConfigPaginas({
                       ativo: site.ativo,
                       viewcontent_rolagem: site.viewcontent_rolagem,
                     }}
+                  />
+                </div>
+              </details>
+
+              <details className="rounded-[var(--radius-control)] border border-[var(--border-default)] p-3">
+                <summary className="cursor-pointer text-sm">
+                  Eventos personalizados{site.eventos.length ? ` (${site.eventos.length})` : ''}
+                </summary>
+                <div className="pt-3">
+                  <EventosPersonalizados
+                    banco={conta.client_db_name}
+                    siteId={site.id}
+                    iniciais={site.eventos}
                   />
                 </div>
               </details>

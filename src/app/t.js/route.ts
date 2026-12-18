@@ -53,6 +53,7 @@ export async function GET(req: Request) {
       chave: site.site_key,
       pixel: site.meta_pixel_dataset_id,
       rolagem: site.viewcontent_rolagem,
+      eventos: site.eventos,
     }),
     { headers: { ...CABECALHOS, 'Cache-Control': 'public, max-age=300' } },
   );

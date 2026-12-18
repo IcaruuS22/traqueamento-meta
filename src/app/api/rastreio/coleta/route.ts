@@ -12,13 +12,14 @@ import {
 } from '@/lib/db/paginas';
 import { buscaSitePorChave, type SiteDaColeta } from '@/lib/db/paginas-sites';
 import { enviaEventoSite } from '@/lib/meta-capi';
+import { nomeLiberado } from '@/lib/paginas-eventos';
 import {
-  EVENTOS_PAGINA,
   caminhoDe,
   contatoDoFormulario,
   dadosPersonalizados,
   dominioPermitido,
   ehEventIdPagina,
+  ehEventoPagina,
   ehFbc,
   ehFbp,
   eventIdDaCompra,
@@ -63,7 +64,9 @@ const MOTIVOS_PULADOS = new Set(['cliente sem pixel cadastrado', 'sem token de a
 
 const schema = z.object({
   k: z.string().min(16).max(32),
-  ev: z.enum(EVENTOS_PAGINA),
+  // Os 5 automáticos, ou um nome cadastrado no site (conferido adiante,
+  // depois de achar o site). Aqui só o formato.
+  ev: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{1,39}$/),
   id: z.string().max(120),
   vid: z.string().regex(/^[a-f0-9]{32}$/),
   url: z.string().max(2000),
@@ -127,6 +130,12 @@ async function processa(req: Request, h: Record<string, string>): Promise<Respon
 
   const site = await buscaSitePorChave(p.k);
   if (!site || !site.ativo) return resposta(404, h, 'site desconhecido ou desativado');
+
+  // Fora dos 5 automáticos, só passa nome que o administrador cadastrou
+  // neste site: sem isso, qualquer um inventaria evento no pixel do cliente.
+  if (!ehEventoPagina(p.ev) && !nomeLiberado(site.eventos, p.ev)) {
+    return resposta(400, h, 'evento não cadastrado para este site');
+  }
 
   // A página do evento E a origem da requisição precisam ser do site.
   // Só a URL do corpo não bastaria: é texto livre, qualquer um escreve.

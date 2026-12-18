@@ -6,7 +6,16 @@ import { redirect } from 'next/navigation';
 import { requireAdmin } from '@/lib/auth/guard';
 import { ACOES, registraAuditoria } from '@/lib/audit';
 import { buscaAdAccount, salvaTestEventCode } from '@/lib/db/cliente';
-import { atualizaSite, criaSite, faltaColunaRolagem, removeSite, trocaTokenSite } from '@/lib/db/paginas-sites';
+import {
+  atualizaSite,
+  criaSite,
+  faltaColunaEventos,
+  faltaColunaRolagem,
+  removeSite,
+  salvaEventosSite,
+  trocaTokenSite,
+} from '@/lib/db/paginas-sites';
+import { validaRegras } from '@/lib/paginas-eventos';
 import { lacunaDeEsquema } from '@/lib/db/pool';
 import { normalizaDominios } from '@/lib/paginas-web';
 import { ehOpcaoRolagem } from '@/lib/paginas-rolagem';
@@ -107,6 +116,64 @@ export async function acaoSalvarSite(_estado: EstadoFormulario, form: FormData):
 
   revalidaTelas(conta.client_db_name);
   return { sucesso: d.id ? 'Site atualizado.' : 'Site criado. Copie a tag abaixo para a página.' };
+}
+
+const MSG_SEM_COLUNA_EVENTOS =
+  'O banco central ainda não tem a coluna dos eventos personalizados. Rode "Banco de Dados/migracao_paginas_eventos_custom.sql" e tente de novo.';
+
+const schemaEventos = z.object({
+  client_db: z.string().trim().min(1).max(64),
+  id: z.coerce.number().int().positive(),
+  regras: z.string().max(20000),
+});
+
+/** Eventos personalizados do site: clique, rolagem, tempo ou visita a um caminho. */
+export async function acaoSalvarEventosSite(_estado: EstadoFormulario, form: FormData): Promise<EstadoFormulario> {
+  const admin = await requireAdmin();
+  const parsed = schemaEventos.safeParse({
+    client_db: form.get('client_db'),
+    id: form.get('id'),
+    regras: form.get('regras') ?? '[]',
+  });
+  if (!parsed.success) return { erro: 'Dados inválidos' };
+
+  let bruto: unknown;
+  try {
+    bruto = JSON.parse(parsed.data.regras);
+  } catch {
+    return { erro: 'Lista de eventos inválida.' };
+  }
+  const { regras, erro } = validaRegras(bruto);
+  if (erro) return { erro };
+
+  const conta = await buscaAdAccount(parsed.data.client_db);
+  if (!conta) return { erro: 'Cliente não encontrado no catálogo.' };
+
+  try {
+    if (!(await salvaEventosSite(conta.client_db_name, parsed.data.id, regras))) {
+      return { erro: 'Site não encontrado para este cliente.' };
+    }
+  } catch (e) {
+    if (faltaColunaEventos(e)) return { erro: MSG_SEM_COLUNA_EVENTOS };
+    if (lacunaDeEsquema(e)) return { erro: MSG_SEM_TABELA };
+    console.error('[paginas] falha ao salvar os eventos', conta.client_db_name, e);
+    return { erro: 'Não foi possível salvar os eventos.' };
+  }
+
+  await registraAuditoria({
+    userId: admin.id,
+    userEmail: admin.email,
+    acao: ACOES.PAGINA_SITE_SALVO,
+    clientDb: conta.client_db_name,
+    detalhe: { site_id: parsed.data.id, eventos: regras },
+  });
+
+  revalidaTelas(conta.client_db_name);
+  return {
+    sucesso: regras.length
+      ? `${regras.length} evento(s) salvo(s). Vale em até um minuto, sem mexer na tag.`
+      : 'Eventos personalizados removidos.',
+  };
 }
 
 const schemaId = z.object({

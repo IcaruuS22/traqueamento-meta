@@ -2,6 +2,7 @@ import 'server-only';
 import { randomBytes } from 'node:crypto';
 import { execute, lacunaDeEsquema, query, queryOne } from '@/lib/db/pool';
 import { sanitizaNomeBanco } from '@/lib/nomes-banco';
+import { leRegras, type RegraEvento } from '@/lib/paginas-eventos';
 import { ehOpcaoRolagem } from '@/lib/paginas-rolagem';
 
 /**
@@ -31,6 +32,8 @@ export type SitePagina = {
    * da página que o visitante precisa ter visto (25, 50, 75 ou 90).
    */
   viewcontent_rolagem: number;
+  /** Eventos personalizados da página. Vazio até a migração rodar. */
+  eventos: RegraEvento[];
   created_at: string;
 };
 
@@ -43,7 +46,7 @@ export type SiteDaColeta = SitePaginaComToken & {
   meta_pixel_dataset_id: string | null;
 };
 
-type Linha = Omit<SitePaginaComToken, 'dominios' | 'ativo' | 'viewcontent_rolagem'> & {
+type Linha = Omit<SitePaginaComToken, 'dominios' | 'ativo' | 'viewcontent_rolagem' | 'eventos'> & {
   dominios: string;
   ativo: number | boolean;
   viewcontent_rolagem: number | string | null;
@@ -85,7 +88,34 @@ function deLinha<T extends Linha>(l: T) {
     dominios: l.dominios ? l.dominios.split(',').filter(Boolean) : [],
     ativo: Boolean(l.ativo),
     viewcontent_rolagem: ehOpcaoRolagem(rolagem) ? rolagem : 0,
+    eventos: [] as RegraEvento[],
   };
+}
+
+/** O erro é a falta de `eventos_custom` (migração não rodou)? */
+export function faltaColunaEventos(erro: unknown): boolean {
+  return Boolean(lacunaDeEsquema(erro)?.includes('eventos_custom'));
+}
+
+/*
+ * `eventos_custom` chegou depois (`migracao_paginas_eventos_custom.sql`).
+ * Fica numa consulta à parte, com a mesma tolerância: sem a coluna, o
+ * site funciona só com os eventos automáticos.
+ */
+async function eventosDosSites(ids: number[]): Promise<Map<number, RegraEvento[]>> {
+  const mapa = new Map<number, RegraEvento[]>();
+  if (!ids.length) return mapa;
+  try {
+    const linhas = await query<{ id: number; eventos_custom: string | null }>(
+      `SELECT id, eventos_custom FROM trakeamento_controle.paginas_sites
+        WHERE id IN (${ids.map(() => '?').join(',')})`,
+      ids,
+    );
+    for (const l of linhas) mapa.set(l.id, leRegras(l.eventos_custom));
+  } catch (erro) {
+    if (!faltaColunaEventos(erro)) throw erro;
+  }
+  return mapa;
 }
 
 function semToken({ webhook_token: _token, ...site }: SitePaginaComToken): SitePagina {
@@ -121,7 +151,10 @@ export async function listaSitesComToken(clientDb: string): Promise<SitePaginaCo
       [nome],
     ),
   );
-  return linhas.map(deLinha);
+  const sites = linhas.map(deLinha);
+  const eventos = await eventosDosSites(sites.map((s) => s.id));
+  for (const s of sites) s.eventos = eventos.get(s.id) ?? [];
+  return sites;
 }
 
 /** Sites de um cliente sem o token — o que a tela do cliente pode ver. */
@@ -179,6 +212,7 @@ export async function buscaSitePorChave(siteKey: string): Promise<SiteDaColeta |
     ),
   );
   const site = linha ? deLinha(linha) : null;
+  if (site) site.eventos = (await eventosDosSites([site.id])).get(site.id) ?? [];
 
   if (cache.size > 5_000) cache.clear();
   cache.set(siteKey, { ate: agora + CACHE_MS, site });
@@ -265,6 +299,21 @@ export async function atualizaSite(clientDb: string, id: number, dados: DadosSit
           WHERE id = ? AND client_db_name = ?`,
         [dados.nome, dados.dominios.join(','), dados.ativo, ...onde],
       ),
+  );
+  limpaCache();
+  return affectedRows > 0;
+}
+
+/**
+ * Grava a lista de eventos personalizados do site. Sem a coluna (migração
+ * não rodou) o erro sobe e a ação avisa qual arquivo rodar.
+ */
+export async function salvaEventosSite(clientDb: string, id: number, regras: RegraEvento[]): Promise<boolean> {
+  const { affectedRows } = await execute(
+    `UPDATE trakeamento_controle.paginas_sites
+        SET eventos_custom = ?
+      WHERE id = ? AND client_db_name = ?`,
+    [regras.length ? JSON.stringify(regras) : null, id, sanitizaNomeBanco(clientDb)],
   );
   limpaCache();
   return affectedRows > 0;

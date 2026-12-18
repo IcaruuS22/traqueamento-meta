@@ -1,3 +1,5 @@
+import { EVENTOS_META } from '@/lib/meta-eventos';
+import type { RegraEvento } from '@/lib/paginas-eventos';
 import { DOMINIOS_CHECKOUT, REGRAS_CAMPO } from '@/lib/paginas-web';
 
 /**
@@ -20,7 +22,9 @@ import { DOMINIOS_CHECKOUT, REGRAS_CAMPO } from '@/lib/paginas-web';
  *    o id do visitante na URL (`sck`) e dispara InitiateCheckout no
  *    clique. É o `sck` que liga a venda do webhook à visita;
  *  - com a opção ligada no painel, manda ViewContent uma vez por página
- *    quando o visitante rola até a porcentagem escolhida.
+ *    quando o visitante rola até a porcentagem escolhida;
+ *  - dispara os eventos personalizados cadastrados no painel (clique,
+ *    rolagem, tempo na página ou visita a um caminho), uma vez por página.
  *
  * E uma API para o resto: `trk('lead', {...})`, `trk('checkout')`,
  * `trk('purchase', {order_id, value})`, `trk('view_content')`.
@@ -49,6 +53,8 @@ export type ConfigScript = {
    * evento, uma vez por página. 0 ou ausente = desligado.
    */
   rolagem?: number;
+  /** Eventos personalizados do site (ver `paginas-eventos.ts`). */
+  eventos?: RegraEvento[];
 };
 
 const MARCADOR = '/*__CONFIG__*/null';
@@ -206,7 +212,9 @@ const FONTE = String.raw`(function (w, d) {
 
   function noPixel(nome, dados, id) {
     if (!pixel || !w.fbq) return;
-    try { w.fbq('trackSingle', pixel, nome, dados || {}, { eventID: id }); } catch (e) {}
+    // Fora do catálogo da Meta, o evento é personalizado (trackSingleCustom).
+    var metodo = (C.padrao || []).indexOf(nome) >= 0 ? 'trackSingle' : 'trackSingleCustom';
+    try { w.fbq(metodo, pixel, nome, dados || {}, { eventID: id }); } catch (e) {}
   }
 
   /* ---------- envio ---------- */
@@ -323,6 +331,7 @@ const FONTE = String.raw`(function (w, d) {
     ultimaUrl = u;
     vcEnviado = false;
     evento('PageView', null, null, true);
+    armaEventos();
   }
 
   ['pushState', 'replaceState'].forEach(function (m) {
@@ -362,6 +371,76 @@ const FONTE = String.raw`(function (w, d) {
       if (vcEnviado || rolagemAgendada) return;
       rolagemAgendada = true;
       setTimeout(confereRolagem, 200);
+    }, { passive: true });
+  }
+
+  /* ---------- eventos personalizados ---------- */
+
+  // Cada regra dispara uma vez por página (a troca de rota zera).
+  var EV = C.eventos || [];
+  var feitos = {};
+  var temporizadores = [];
+  var MATCH = w.Element && (Element.prototype.matches || Element.prototype.msMatchesSelector || Element.prototype.webkitMatchesSelector);
+
+  function disparaRegra(i) {
+    if (feitos[i]) return;
+    feitos[i] = true;
+    evento(EV[i].nome, { cd: personalizados({ content_name: d.title }) });
+  }
+
+  function acima(el, seletor) {
+    while (el && el.nodeType === 1) {
+      if (MATCH.call(el, seletor)) return el;
+      el = el.parentNode;
+    }
+    return null;
+  }
+
+  // Chamada a cada página vista: zera o que já foi e arma url e tempo.
+  function armaEventos() {
+    feitos = {};
+    for (var t = 0; t < temporizadores.length; t++) clearTimeout(temporizadores[t]);
+    temporizadores = [];
+    var caminho = location.pathname || '/';
+    EV.forEach(function (r, i) {
+      if (r.gatilho === 'url' && caminho.indexOf(r.alvo) >= 0) disparaRegra(i);
+      if (r.gatilho === 'tempo') temporizadores.push(setTimeout(function () { disparaRegra(i); }, Number(r.alvo) * 1000));
+    });
+  }
+
+  var temClique = false;
+  var temRolagem = false;
+  EV.forEach(function (r) {
+    if (r.gatilho === 'clique') temClique = true;
+    if (r.gatilho === 'rolagem') temRolagem = true;
+  });
+
+  if (temClique && MATCH) {
+    d.addEventListener('click', function (e) {
+      for (var i = 0; i < EV.length; i++) {
+        if (EV[i].gatilho !== 'clique' || feitos[i]) continue;
+        try { if (acima(e.target, EV[i].alvo)) disparaRegra(i); } catch (x) { /* seletor inválido */ }
+      }
+    }, true);
+  }
+
+  var regrasAgendadas = false;
+  function confereRegrasDeRolagem() {
+    regrasAgendadas = false;
+    var de = d.documentElement || {};
+    var alto = Math.max((d.body && d.body.scrollHeight) || 0, de.scrollHeight || 0);
+    var topo = w.pageYOffset || de.scrollTop || 0;
+    if (!alto || !topo) return;
+    var pct = ((topo + (w.innerHeight || de.clientHeight || 0)) / alto) * 100;
+    for (var i = 0; i < EV.length; i++) {
+      if (EV[i].gatilho === 'rolagem' && !feitos[i] && pct >= Number(EV[i].alvo)) disparaRegra(i);
+    }
+  }
+  if (temRolagem) {
+    w.addEventListener('scroll', function () {
+      if (regrasAgendadas) return;
+      regrasAgendadas = true;
+      setTimeout(confereRegrasDeRolagem, 200);
     }, { passive: true });
   }
 
@@ -538,6 +617,15 @@ const FONTE = String.raw`(function (w, d) {
 
   /* ---------- API pública ---------- */
 
+  // trk('evento', 'NomeCadastrado') — dispara à mão um evento da lista
+  // do painel. Nome que não está lá a coleta recusaria, então nem sai.
+  function apiEvento(nome) {
+    for (var i = 0; i < EV.length; i++) {
+      if (EV[i].nome === nome) return evento(nome, { cd: personalizados({ content_name: d.title }) });
+    }
+    log('evento não cadastrado', nome);
+  }
+
   function api(comando, dados) {
     switch (String(comando || '').toLowerCase()) {
       case 'lead': return lead(dados);
@@ -549,6 +637,7 @@ const FONTE = String.raw`(function (w, d) {
       case 'compra': return compra(dados);
       case 'pageview': ultimaUrl = null; return pageview();
       case 'visitante': return vid;
+      case 'evento': return apiEvento(dados);
     }
     log('comando desconhecido', comando);
   }
@@ -572,6 +661,8 @@ export function montaScript(c: ConfigScript): string {
     chave: c.chave,
     pixel: c.pixel,
     rolagem: c.rolagem && c.rolagem > 0 && c.rolagem <= 100 ? Math.round(c.rolagem) : 0,
+    padrao: [...EVENTOS_META, 'PageView'],
+    eventos: c.eventos ?? [],
     regras: REGRAS_CAMPO,
     checkout: DOMINIOS_CHECKOUT,
   });

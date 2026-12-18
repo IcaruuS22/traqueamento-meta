@@ -3,12 +3,22 @@
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import {
   acaoExcluirSite,
+  acaoSalvarEventosSite,
   acaoSalvarSite,
   acaoSalvarTestEventCode,
   acaoTrocarTokenSite,
 } from '@/lib/acoes/paginas';
 import type { EstadoFormulario } from '@/lib/auth/actions';
 import { Alerta } from '@/components/form';
+import {
+  AJUDA_GATILHO,
+  GATILHOS,
+  MAX_REGRAS,
+  ROTULO_GATILHO,
+  SUGESTOES_EVENTO,
+  type Gatilho,
+  type RegraEvento,
+} from '@/lib/paginas-eventos';
 import { OPCOES_ROLAGEM, ROLAGEM_PADRAO } from '@/lib/paginas-rolagem';
 
 const ROTULO = 'mb-1.5 block text-xs font-medium text-[var(--text-tertiary)]';
@@ -111,6 +121,118 @@ export function FormularioSite({ banco, site }: { banco: string; site?: SiteEdit
       <button type="submit" className="btn-primary px-3 py-1.5 text-xs" disabled={pendente}>
         {pendente ? 'Salvando…' : site ? 'Salvar alterações' : 'Criar site'}
       </button>
+
+      {estado.erro ? <Alerta tipo="erro">{estado.erro}</Alerta> : null}
+      {estado.sucesso ? <Alerta tipo="sucesso">{estado.sucesso}</Alerta> : null}
+    </form>
+  );
+}
+
+/**
+ * Eventos personalizados do site: o mesmo estilo dos formulários (nome
+ * sugerido pela lista da Meta, mas livre), mais o gatilho que dispara.
+ * O valor da compra não entra aqui: Purchase vem do webhook do checkout.
+ */
+export function EventosPersonalizados({
+  banco,
+  siteId,
+  iniciais,
+}: {
+  banco: string;
+  siteId: number;
+  iniciais: RegraEvento[];
+}) {
+  const [estado, acao, pendente] = useActionState<EstadoFormulario, FormData>(acaoSalvarEventosSite, {});
+  const envia = useEnvio(acao);
+  const [regras, setRegras] = useState<RegraEvento[]>(iniciais);
+  const lista = `sugestoes-evento-${siteId}`;
+
+  function muda(i: number, parte: Partial<RegraEvento>) {
+    setRegras((atual) => atual.map((r, j) => (j === i ? { ...r, ...parte } : r)));
+  }
+
+  return (
+    <form onSubmit={envia} className="space-y-3">
+      <input type="hidden" name="client_db" value={banco} />
+      <input type="hidden" name="id" value={siteId} />
+      <input type="hidden" name="regras" value={JSON.stringify(regras)} />
+      <datalist id={lista}>
+        {SUGESTOES_EVENTO.map((e) => (
+          <option key={e} value={e} />
+        ))}
+      </datalist>
+
+      <p className="text-xs text-[var(--text-tertiary)]">
+        Além de PageView, Lead e InitiateCheckout (automáticos) e do ViewContent por rolagem, você pode
+        disparar outros eventos da Meta quando algo acontecer na página — um clique no WhatsApp, 75% de
+        rolagem, 30 segundos na página. Cada evento dispara uma vez por página. O valor da compra
+        continua vindo do webhook do checkout.
+      </p>
+
+      {regras.length === 0 ? (
+        <p className="text-xs text-[var(--text-secondary)]">Nenhum evento personalizado.</p>
+      ) : null}
+
+      {regras.map((r, i) => (
+        <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_1.4fr_auto]">
+          <label className="block">
+            <span className={ROTULO}>Evento</span>
+            <input
+              className="field"
+              list={lista}
+              value={r.nome}
+              maxLength={40}
+              placeholder="ex.: Contact"
+              onChange={(e) => muda(i, { nome: e.target.value })}
+            />
+          </label>
+          <label className="block">
+            <span className={ROTULO}>Quando</span>
+            <select
+              className="field"
+              value={r.gatilho}
+              onChange={(e) => muda(i, { gatilho: e.target.value as Gatilho, alvo: '' })}
+            >
+              {GATILHOS.map((g) => (
+                <option key={g} value={g}>
+                  {ROTULO_GATILHO[g]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className={ROTULO}>{r.gatilho === 'clique' ? 'Seletor CSS' : r.gatilho === 'rolagem' ? '% da página' : r.gatilho === 'tempo' ? 'Segundos' : 'Caminho'}</span>
+            <input
+              className="field"
+              value={r.alvo}
+              maxLength={150}
+              placeholder={AJUDA_GATILHO[r.gatilho]}
+              onChange={(e) => muda(i, { alvo: e.target.value })}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn-ghost self-end px-2 py-1 text-xs text-red-700"
+            onClick={() => setRegras((atual) => atual.filter((_, j) => j !== i))}
+          >
+            Remover
+          </button>
+        </div>
+      ))}
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className="btn-ghost px-2 py-1 text-xs"
+          disabled={regras.length >= MAX_REGRAS}
+          onClick={() => setRegras((atual) => [...atual, { nome: '', gatilho: 'clique', alvo: '' }])}
+        >
+          + Adicionar evento
+        </button>
+        <button type="submit" className="btn-primary px-3 py-1.5 text-xs" disabled={pendente}>
+          {pendente ? 'Salvando…' : 'Salvar eventos'}
+        </button>
+      </div>
 
       {estado.erro ? <Alerta tipo="erro">{estado.erro}</Alerta> : null}
       {estado.sucesso ? <Alerta tipo="sucesso">{estado.sucesso}</Alerta> : null}
