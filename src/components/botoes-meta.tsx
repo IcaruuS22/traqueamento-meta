@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alerta } from '@/components/form';
 import { DialogoConfirma } from '@/components/dialogo-confirma';
+import { instanteDaSync, precisaAtualizar, textoIdade } from '@/lib/atualizacao';
 
 /**
  * Botões "Atualizar dados da Meta" e "Importar histórico".
@@ -33,8 +34,11 @@ const MS_ATE_SUMIR = 6000;
 export function BotoesMeta({
   cliente,
   mostrarImportacao = false,
+  ultimaSync = null,
 }: {
   cliente: string;
+  /** Quando o n8n começou a última sincronização (ISO). Vazio = nunca. */
+  ultimaSync?: string | null;
   /** A importação de 90 dias só aparece na tela de Campanhas. */
   mostrarImportacao?: boolean;
 }) {
@@ -44,6 +48,9 @@ export function BotoesMeta({
   const [confirmaImportacao, setConfirmaImportacao] = useState(false);
   const [pendente, iniciar] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoDisparada = useRef(false);
+  const [sincEm, setSincEm] = useState<number | null>(instanteDaSync(ultimaSync));
+  const [agora, setAgora] = useState<number | null>(null);
 
   useEffect(() => {
     if (!estado || estado.tipo === 'erro') return;
@@ -53,7 +60,38 @@ export function BotoesMeta({
     };
   }, [estado]);
 
-  function chama(qual: 'sync' | 'historico') {
+  // O n8n só sincroniza sozinho a cada 6 h. Ao abrir a tela com dados
+  // velhos, o painel pede a sincronização por conta própria — uma vez a
+  // cada 10 min por navegador, para não repetir a cada troca de aba.
+  useEffect(() => {
+    const t = Date.now();
+    setAgora(t);
+    const relogio = setInterval(() => setAgora(Date.now()), 60_000);
+    const chave = `autosync:${cliente}`;
+    let tentouEm = 0;
+    try {
+      tentouEm = Number(window.sessionStorage.getItem(chave)) || 0;
+    } catch {
+      /* sessionStorage bloqueado: segue sem a trava local */
+    }
+    if (
+      !autoDisparada.current &&
+      precisaAtualizar(instanteDaSync(ultimaSync), t) &&
+      precisaAtualizar(tentouEm || null, t)
+    ) {
+      autoDisparada.current = true;
+      try {
+        window.sessionStorage.setItem(chave, String(t));
+      } catch {
+        /* idem */
+      }
+      chama('sync', true);
+    }
+    return () => clearInterval(relogio);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function chama(qual: 'sync' | 'historico', automatica = false) {
     setEstado(null);
     setAcao(qual);
     iniciar(async () => {
@@ -69,9 +107,14 @@ export function BotoesMeta({
           erro?: string;
         };
         if (!r.ok || !corpo.ok || !corpo.data) {
-          setEstado({ tipo: 'erro', texto: corpo.erro || 'Não foi possível concluir.' });
+          // A busca automática falhar não deve gritar: quem abriu a tela
+          // não pediu nada, e o botão manual continua ali.
+          if (!automatica) {
+            setEstado({ tipo: 'erro', texto: corpo.erro || 'Não foi possível concluir.' });
+          }
           return;
         }
+        if (qual === 'sync') setSincEm(Date.now());
         // "Já em andamento" não é falha: é o segundo clique encontrando a
         // trava de 60s do n8n. Aviso, e os dados do banco seguem na tela.
         setEstado({
@@ -80,7 +123,7 @@ export function BotoesMeta({
         });
         router.refresh();
       } catch {
-        setEstado({ tipo: 'erro', texto: 'Falha de conexão com o app.' });
+        if (!automatica) setEstado({ tipo: 'erro', texto: 'Falha de conexão com o app.' });
       } finally {
         setAcao(null);
       }
@@ -141,6 +184,8 @@ export function BotoesMeta({
           </p>
         ) : estado ? (
           <Alerta tipo={estado.tipo}>{estado.texto}</Alerta>
+        ) : agora !== null ? (
+          <p className="text-xs text-[var(--text-tertiary)]">{textoIdade(sincEm, agora)}</p>
         ) : null}
       </div>
     </div>

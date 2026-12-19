@@ -6,6 +6,7 @@ import { ESTAGIO_PERDIDO } from '@/lib/whatsapp-conversas';
 import { transicoesDoFunil, type MarcoDeEtapa, type Transicao } from '@/lib/transicoes';
 import type { LinhaMotivoPerda } from '@/lib/perdas';
 import {
+  condicaoCanalPorId,
   condicaoTimestamp,
   condicaoData,
   condicaoCanal,
@@ -123,6 +124,11 @@ function filtrosDaJanela(
 
   const semAlias = condicaoTimestamp('created_at', inicioSec, fimSec);
   const comAlias = condicaoTimestamp('c.created_at', inicioSec, fimSec);
+  // O funil é "o que aconteceu no período": conta o evento pela data em que
+  // foi enviado, não pela data em que o lead nasceu. Pela data do lead, um
+  // dia sem lead novo mostrava o funil vazio mesmo com vendas fechadas.
+  const eventoNaJanela = condicaoTimestamp('e.created_at', inicioSec, fimSec);
+  const canalDoEvento = condicaoCanalPorId(canal, 'e.customer_id', tabelaConversas);
   const canalSemAlias = condicaoCanal(canal, '', tabelaConversas);
   const canalComAlias = condicaoCanal(canal, 'c', tabelaConversas);
 
@@ -151,6 +157,16 @@ function filtrosDaJanela(
 
   return {
     convJoin,
+    /** WHERE em `meta_capi_events e`: eventos enviados na janela. */
+    whereEventos: {
+      sql: montaWhere([eventoNaJanela.sql, canalDoEvento]),
+      params: eventoNaJanela.params as unknown[],
+    } satisfies Fragmento,
+    /** Continuação de um WHERE já aberto em `meta_capi_events e`. */
+    andEventos: {
+      sql: montaWhere([eventoNaJanela.sql, canalDoEvento]).replace(/^WHERE/, 'AND'),
+      params: eventoNaJanela.params as unknown[],
+    } satisfies Fragmento,
     /** WHERE em `customers` sem alias. */
     whereCustomers: {
       sql: montaWhere([semAlias.sql, canalSemAlias]),
@@ -291,7 +307,6 @@ async function eventosPorNome(db: BancoCliente, f: Fragmento): Promise<EventoPor
   const linhas = await db.query<EventoPorNome>(
     `SELECT e.event_name, COUNT(*) AS total
        FROM ${db.tabela('meta_capi_events')} e
-       JOIN ${db.tabela('customers')} c ON c.id = e.customer_id
        ${f.sql}
       GROUP BY e.event_name
       ORDER BY total DESC
@@ -480,8 +495,13 @@ async function tempoEntreEtapas(db: BancoCliente, f: Fragmento): Promise<Transic
             e.event_name,
             MIN(UNIX_TIMESTAMP(e.created_at)) * 1000 AS ms
        FROM ${db.tabela('meta_capi_events')} e
-       JOIN ${db.tabela('customers')} c ON c.id = e.customer_id
-      WHERE e.status = 'SENT' ${f.sql}
+      WHERE e.status = 'SENT'
+        AND e.customer_id IN (
+          SELECT ativos.customer_id FROM (
+            SELECT e.customer_id FROM ${db.tabela('meta_capi_events')} e
+             WHERE e.status = 'SENT' ${f.sql}
+          ) ativos
+        )
       GROUP BY e.customer_id, stage_name, e.event_name`,
     f.params,
   );
@@ -576,8 +596,8 @@ export async function buscaMetricas(db: BancoCliente, periodo: Periodo): Promise
     lacunas.ou(contaConversoes(db, atual.convJoin, atual.whereConv), 0),
     lacunas.ou(somaReceita(db, atual.convJoin, atual.andConv), 0),
     lacunas.ou(leadsPorDia(db, atual.whereCustomers), [] as LeadDia[]),
-    lacunas.ou(eventosPorNome(db, atual.whereC), [] as EventoPorNome[]),
-    lacunas.ou(tempoEntreEtapas(db, atual.andC), [] as Transicao[]),
+    lacunas.ou(eventosPorNome(db, atual.whereEventos), [] as EventoPorNome[]),
+    lacunas.ou(tempoEntreEtapas(db, atual.andEventos), [] as Transicao[]),
     lacunas.ou(ultimosLeads(db, atual.whereC), [] as Lead[]),
     lacunas.ou(etapasDeLeads(db, atual.whereC), [] as string[]),
     periodo.canal === 'whatsapp'

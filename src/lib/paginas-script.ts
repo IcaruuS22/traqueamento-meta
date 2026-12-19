@@ -55,6 +55,8 @@ export type ConfigScript = {
   rolagem?: number;
   /** Eventos personalizados do site (ver `paginas-eventos.ts`). */
   eventos?: RegraEvento[];
+  /** Eventos automáticos desligados neste site (não saem do navegador). */
+  desligados?: string[];
 };
 
 const MARCADOR = '/*__CONFIG__*/null';
@@ -278,6 +280,7 @@ const FONTE = String.raw`(function (w, d) {
   // uma cópia do navegador vale mais que nenhuma.
   function evento(nome, extra, id, espera) {
     id = id || 'site_' + nome.toLowerCase() + '_' + hex(12);
+    if ((C.desligados || []).indexOf(nome) >= 0) { log('evento desligado no painel', nome); return id; }
     var corpo = { k: C.chave, ev: nome, id: id, vid: vid, url: location.href, ref: referrer };
     referrer = null;
     if (extra) for (var c in extra) if (Object.prototype.hasOwnProperty.call(extra, c)) corpo[c] = extra[c];
@@ -663,6 +666,7 @@ export function montaScript(c: ConfigScript): string {
     rolagem: c.rolagem && c.rolagem > 0 && c.rolagem <= 100 ? Math.round(c.rolagem) : 0,
     padrao: [...EVENTOS_META, 'PageView'],
     eventos: c.eventos ?? [],
+    desligados: c.desligados ?? [],
     regras: REGRAS_CAMPO,
     checkout: DOMINIOS_CHECKOUT,
   });

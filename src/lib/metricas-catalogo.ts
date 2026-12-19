@@ -19,7 +19,7 @@ export type Metrica = {
   /** Sem nenhuma preferência salva, aparece? */
   padrao?: boolean;
   /** 'kpi' (grid de KPIs) ou 'campanhas' (colunas da tabela de campanhas). */
-  grupo?: 'kpi' | 'campanhas';
+  grupo?: 'kpi' | 'campanhas' | 'secoes';
 };
 
 export const CATALOGO_METRICAS: Metrica[] = [
@@ -61,6 +61,16 @@ export const CATALOGO_METRICAS: Metrica[] = [
   { key: 'campanhas_roas', label: 'ROAS', porCliente: true, padrao: false, grupo: 'campanhas' },
   { key: 'campanhas_roi', label: 'ROI', porCliente: true, padrao: false, grupo: 'campanhas' },
   { key: 'campanhas_funil', label: 'Funil de eventos', grupo: 'campanhas' },
+  // Blocos da tela Início. Mesma tabela de preferências, gravada por
+  // cliente: cada cliente usa o painel de um jeito (um não tem verba,
+  // outro não acompanha motivos de perda).
+  { key: 'secao_verba', label: 'Verba do mês e alertas', porCliente: true, grupo: 'secoes' },
+  { key: 'secao_kpis', label: 'Indicadores (KPIs)', porCliente: true, grupo: 'secoes' },
+  { key: 'secao_funil', label: 'Funil de vendas', porCliente: true, grupo: 'secoes' },
+  { key: 'secao_leads_dia', label: 'Leads capturados por dia', porCliente: true, grupo: 'secoes' },
+  { key: 'secao_tempo_etapas', label: 'Tempo médio entre etapas', porCliente: true, grupo: 'secoes' },
+  { key: 'secao_perdas', label: 'Motivos de perda', porCliente: true, grupo: 'secoes' },
+  { key: 'secao_ultimos_leads', label: 'Últimos leads', porCliente: true, grupo: 'secoes' },
 ];
 
 const POR_CHAVE = new Map(CATALOGO_METRICAS.map((m) => [m.key, m]));
@@ -74,6 +84,6 @@ export function rotuloMetrica(key: string): string {
 }
 
 /** As do grid de KPIs (tudo que não é coluna de Campanhas). */
-export function metricasDoGrupo(grupo: 'kpi' | 'campanhas'): Metrica[] {
+export function metricasDoGrupo(grupo: 'kpi' | 'campanhas' | 'secoes'): Metrica[] {
   return CATALOGO_METRICAS.filter((m) => (m.grupo ?? 'kpi') === grupo);
 }

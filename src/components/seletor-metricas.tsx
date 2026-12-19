@@ -28,6 +28,7 @@ export function SeletorMetricas({
   visiveis: Record<string, boolean>;
 }) {
   const metricas = metricasDoGrupo(grupo);
+  const secoes = grupo === 'kpi' ? metricasDoGrupo('secoes') : [];
   const [aberto, setAberto] = useState(false);
   const [local, setLocal] = useState(visiveis);
   const [erro, setErro] = useState<string | null>(null);
@@ -71,6 +72,20 @@ export function SeletorMetricas({
     });
   };
 
+  const linha = (m: (typeof metricas)[number]) => (
+    <label key={m.key} className="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        checked={local[m.key] !== false}
+        onChange={(e) => alterna(m.key, e.target.checked)}
+      />
+      <span>{m.label}</span>
+      {m.porCliente ? (
+        <span className="ml-auto text-[10px] text-[var(--text-tertiary)]">só este cliente</span>
+      ) : null}
+    </label>
+  );
+
   return (
     <div className="relative" ref={caixa}>
       <button
@@ -85,29 +100,26 @@ export function SeletorMetricas({
 
       {aberto ? (
         <div className="card absolute right-0 z-20 mt-1 w-64 p-3 shadow-lg">
-          <p className="mb-2 text-xs font-semibold text-[var(--text-tertiary)]">
-            {grupo === 'campanhas' ? 'Colunas da tabela' : 'Métricas visíveis'}
-          </p>
-
           <div
             className="max-h-[60vh] space-y-2 overflow-y-auto"
             data-pendente={pendente || undefined}
           >
-            {metricas.map((m) => (
-              <label key={m.key} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={local[m.key] !== false}
-                  onChange={(e) => alterna(m.key, e.target.checked)}
-                />
-                <span>{m.label}</span>
-                {m.porCliente ? (
-                  <span className="ml-auto text-[10px] text-[var(--text-tertiary)]">
-                    só este cliente
-                  </span>
-                ) : null}
-              </label>
-            ))}
+            {secoes.length ? (
+              <>
+                <p className="text-xs font-semibold text-[var(--text-tertiary)]">
+                  Seções do painel
+                </p>
+                {secoes.map(linha)}
+                <p className="pt-2 text-xs font-semibold text-[var(--text-tertiary)]">
+                  Métricas visíveis
+                </p>
+              </>
+            ) : (
+              <p className="text-xs font-semibold text-[var(--text-tertiary)]">
+                Colunas da tabela
+              </p>
+            )}
+            {metricas.map(linha)}
           </div>
 
           {erro ? (

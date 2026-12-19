@@ -13,6 +13,7 @@ import {
 import { buscaSitePorChave, type SiteDaColeta } from '@/lib/db/paginas-sites';
 import { enviaEventoSite } from '@/lib/meta-capi';
 import { nomeLiberado } from '@/lib/paginas-eventos';
+import { estaDesligado } from '@/lib/paginas-automaticos';
 import {
   caminhoDe,
   contatoDoFormulario,
@@ -136,6 +137,11 @@ async function processa(req: Request, h: Record<string, string>): Promise<Respon
   if (!ehEventoPagina(p.ev) && !nomeLiberado(site.eventos, p.ev)) {
     return resposta(400, h, 'evento não cadastrado para este site');
   }
+
+  // Evento automático que o administrador desligou neste site: o script
+  // já nem manda, mas uma tag em cache velha ainda pode. Responde 204
+  // para ela não tratar como erro, e nada vai ao banco nem à Meta.
+  if (estaDesligado(site.desligados, p.ev)) return resposta(204, h);
 
   // A página do evento E a origem da requisição precisam ser do site.
   // Só a URL do corpo não bastaria: é texto livre, qualquer um escreve.

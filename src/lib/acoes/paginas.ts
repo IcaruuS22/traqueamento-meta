@@ -9,12 +9,15 @@ import { buscaAdAccount, salvaTestEventCode } from '@/lib/db/cliente';
 import {
   atualizaSite,
   criaSite,
+  faltaColunaDesligados,
   faltaColunaEventos,
   faltaColunaRolagem,
   removeSite,
+  salvaDesligadosSite,
   salvaEventosSite,
   trocaTokenSite,
 } from '@/lib/db/paginas-sites';
+import { EVENTOS_AUTOMATICOS } from '@/lib/paginas-automaticos';
 import { validaRegras } from '@/lib/paginas-eventos';
 import { lacunaDeEsquema } from '@/lib/db/pool';
 import { normalizaDominios } from '@/lib/paginas-web';
@@ -171,8 +174,52 @@ export async function acaoSalvarEventosSite(_estado: EstadoFormulario, form: For
   revalidaTelas(conta.client_db_name);
   return {
     sucesso: regras.length
-      ? `${regras.length} evento(s) salvo(s). Vale em até um minuto, sem mexer na tag.`
+      ? `${regras.length} evento(s) salvo(s). Vale em até cinco minutos, sem mexer na tag.`
       : 'Eventos personalizados removidos.',
+  };
+}
+
+const MSG_SEM_COLUNA_DESLIGADOS =
+  'O banco central ainda não tem a coluna dos eventos automáticos. Rode "Banco de Dados/migracao_paginas_eventos_automaticos.sql" e tente de novo.';
+
+/** Quais eventos automáticos o site manda para a Meta. Marcado = enviado. */
+export async function acaoSalvarEventosAutomaticos(_estado: EstadoFormulario, form: FormData): Promise<EstadoFormulario> {
+  const admin = await requireAdmin();
+  const parsed = z
+    .object({ client_db: z.string().trim().min(1).max(64), id: z.coerce.number().int().positive() })
+    .safeParse({ client_db: form.get('client_db'), id: form.get('id') });
+  if (!parsed.success) return { erro: 'Dados inválidos' };
+
+  const ligados = new Set(form.getAll('ligado').map(String));
+  const desligados = EVENTOS_AUTOMATICOS.map((e) => e.nome).filter((n) => !ligados.has(n));
+
+  const conta = await buscaAdAccount(parsed.data.client_db);
+  if (!conta) return { erro: 'Cliente não encontrado no catálogo.' };
+
+  try {
+    if (!(await salvaDesligadosSite(conta.client_db_name, parsed.data.id, desligados))) {
+      return { erro: 'Site não encontrado para este cliente.' };
+    }
+  } catch (e) {
+    if (faltaColunaDesligados(e)) return { erro: MSG_SEM_COLUNA_DESLIGADOS };
+    if (lacunaDeEsquema(e)) return { erro: MSG_SEM_TABELA };
+    console.error('[paginas] falha ao salvar os eventos automáticos', conta.client_db_name, e);
+    return { erro: 'Não foi possível salvar.' };
+  }
+
+  await registraAuditoria({
+    userId: admin.id,
+    userEmail: admin.email,
+    acao: ACOES.PAGINA_SITE_SALVO,
+    clientDb: conta.client_db_name,
+    detalhe: { site_id: parsed.data.id, eventos_desligados: desligados },
+  });
+
+  revalidaTelas(conta.client_db_name);
+  return {
+    sucesso: desligados.length
+      ? `Salvo. Desligados: ${desligados.join(', ')}. Vale em até cinco minutos, sem mexer na tag.`
+      : 'Salvo. Todos os eventos automáticos ficam ligados.',
   };
 }
 

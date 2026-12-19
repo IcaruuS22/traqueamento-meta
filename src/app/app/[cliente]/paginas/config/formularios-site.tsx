@@ -3,6 +3,7 @@
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import {
   acaoExcluirSite,
+  acaoSalvarEventosAutomaticos,
   acaoSalvarEventosSite,
   acaoSalvarSite,
   acaoSalvarTestEventCode,
@@ -19,6 +20,7 @@ import {
   type Gatilho,
   type RegraEvento,
 } from '@/lib/paginas-eventos';
+import { EVENTOS_AUTOMATICOS } from '@/lib/paginas-automaticos';
 import { OPCOES_ROLAGEM, ROLAGEM_PADRAO } from '@/lib/paginas-rolagem';
 
 const ROTULO = 'mb-1.5 block text-xs font-medium text-[var(--text-tertiary)]';
@@ -405,5 +407,52 @@ export function Copiavel({ rotulo, texto, segredo = false }: { rotulo: string; t
         <code>{visivel ? texto : texto.replace(/token=[a-f0-9]+/, 'token=••••••••')}</code>
       </pre>
     </div>
+  );
+}
+
+/** Quais eventos automáticos o site manda para a Meta (marcado = enviado). */
+export function EventosAutomaticos({
+  banco,
+  siteId,
+  desligados,
+}: {
+  banco: string;
+  siteId: number;
+  desligados: string[];
+}) {
+  const [estado, acao, pendente] = useActionState<EstadoFormulario, FormData>(acaoSalvarEventosAutomaticos, {});
+  const envia = useEnvio(acao);
+
+  return (
+    <form onSubmit={envia} className="space-y-3">
+      <input type="hidden" name="client_db" value={banco} />
+      <input type="hidden" name="id" value={siteId} />
+      <p className="text-xs text-[var(--text-tertiary)]">
+        Marque o que este site envia para a Meta. Desmarcado, o evento nem sai do navegador e a coleta
+        recusa o que chegar. O valor da compra continua vindo do webhook do checkout.
+      </p>
+      <div className="space-y-2">
+        {EVENTOS_AUTOMATICOS.map((e) => (
+          <label key={e.nome} className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="ligado"
+              value={e.nome}
+              defaultChecked={!desligados.includes(e.nome)}
+              className="mt-0.5"
+            />
+            <span>
+              <strong>{e.rotulo}</strong>
+              <span className="block text-xs text-[var(--text-tertiary)]">{e.ajuda}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <button type="submit" className="btn-primary px-3 py-1.5 text-xs" disabled={pendente}>
+        {pendente ? 'Salvando…' : 'Salvar eventos automáticos'}
+      </button>
+      {estado.erro ? <Alerta tipo="erro">{estado.erro}</Alerta> : null}
+      {estado.sucesso ? <Alerta tipo="sucesso">{estado.sucesso}</Alerta> : null}
+    </form>
   );
 }

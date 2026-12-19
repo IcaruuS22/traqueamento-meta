@@ -11,6 +11,7 @@ import { TabelaCampanhas, type ColunasVisiveis } from '@/components/tabela-campa
 import { metricasDoGrupo } from '@/lib/metricas-catalogo';
 import { SeletorMetricas } from '@/components/seletor-metricas';
 import { BotoesMeta } from '@/components/botoes-meta';
+import { ultimaSyncIso } from '@/lib/atualizacao';
 import { fmtBRL } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
@@ -100,7 +101,11 @@ export default async function PaginaCampanhas({
               grupo="campanhas"
               visiveis={Object.fromEntries(visiveis)}
             />
-            <BotoesMeta cliente={conta.client_db_name} mostrarImportacao />
+            <BotoesMeta
+              cliente={conta.client_db_name}
+              ultimaSync={ultimaSyncIso(conta.last_sync_started_at)}
+              mostrarImportacao
+            />
           </>
         }
       />

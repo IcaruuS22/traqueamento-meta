@@ -1,9 +1,10 @@
-import 'server-only';
-import { randomBytes } from 'node:crypto';
-import { execute, lacunaDeEsquema, query, queryOne } from '@/lib/db/pool';
-import { sanitizaNomeBanco } from '@/lib/nomes-banco';
-import { leRegras, type RegraEvento } from '@/lib/paginas-eventos';
-import { ehOpcaoRolagem } from '@/lib/paginas-rolagem';
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { execute, lacunaDeEsquema, query, queryOne } from "@/lib/db/pool";
+import { sanitizaNomeBanco } from "@/lib/nomes-banco";
+import { leRegras, type RegraEvento } from "@/lib/paginas-eventos";
+import { ehOpcaoRolagem } from "@/lib/paginas-rolagem";
+import { leDesligados, serializaDesligados } from "@/lib/paginas-automaticos";
 
 /**
  * Cadastro dos sites rastreados (`trakeamento_controle.paginas_sites`).
@@ -34,6 +35,8 @@ export type SitePagina = {
   viewcontent_rolagem: number;
   /** Eventos personalizados da página. Vazio até a migração rodar. */
   eventos: RegraEvento[];
+  /** Eventos automáticos desligados neste site. Vazio = todos ligados. */
+  desligados: string[];
   created_at: string;
 };
 
@@ -46,7 +49,10 @@ export type SiteDaColeta = SitePaginaComToken & {
   meta_pixel_dataset_id: string | null;
 };
 
-type Linha = Omit<SitePaginaComToken, 'dominios' | 'ativo' | 'viewcontent_rolagem' | 'eventos'> & {
+type Linha = Omit<
+  SitePaginaComToken,
+  "dominios" | "ativo" | "viewcontent_rolagem" | "eventos" | "desligados"
+> & {
   dominios: string;
   ativo: number | boolean;
   viewcontent_rolagem: number | string | null;
@@ -69,10 +75,12 @@ const COLUNAS_SEM_ROLAGEM = `${COLUNAS_BASE}, 0 AS viewcontent_rolagem`;
 
 /** O erro é a falta de `viewcontent_rolagem` (migração não rodou)? */
 export function faltaColunaRolagem(erro: unknown): boolean {
-  return Boolean(lacunaDeEsquema(erro)?.includes('viewcontent_rolagem'));
+  return Boolean(lacunaDeEsquema(erro)?.includes("viewcontent_rolagem"));
 }
 
-async function comFallbackRolagem<T>(consulta: (colunas: string) => Promise<T>): Promise<T> {
+async function comFallbackRolagem<T>(
+  consulta: (colunas: string) => Promise<T>,
+): Promise<T> {
   try {
     return await consulta(COLUNAS);
   } catch (erro) {
@@ -85,16 +93,22 @@ function deLinha<T extends Linha>(l: T) {
   const rolagem = Number(l.viewcontent_rolagem) || 0;
   return {
     ...l,
-    dominios: l.dominios ? l.dominios.split(',').filter(Boolean) : [],
+    dominios: l.dominios ? l.dominios.split(",").filter(Boolean) : [],
     ativo: Boolean(l.ativo),
     viewcontent_rolagem: ehOpcaoRolagem(rolagem) ? rolagem : 0,
     eventos: [] as RegraEvento[],
+    desligados: [] as string[],
   };
 }
 
 /** O erro é a falta de `eventos_custom` (migração não rodou)? */
 export function faltaColunaEventos(erro: unknown): boolean {
-  return Boolean(lacunaDeEsquema(erro)?.includes('eventos_custom'));
+  return Boolean(lacunaDeEsquema(erro)?.includes("eventos_custom"));
+}
+
+/** O erro é a falta de `eventos_desligados` (migração não rodou)? */
+export function faltaColunaDesligados(erro: unknown): boolean {
+  return Boolean(lacunaDeEsquema(erro)?.includes("eventos_desligados"));
 }
 
 /*
@@ -102,44 +116,72 @@ export function faltaColunaEventos(erro: unknown): boolean {
  * Fica numa consulta à parte, com a mesma tolerância: sem a coluna, o
  * site funciona só com os eventos automáticos.
  */
-async function eventosDosSites(ids: number[]): Promise<Map<number, RegraEvento[]>> {
-  const mapa = new Map<number, RegraEvento[]>();
+type ExtrasSite = { regras: RegraEvento[]; desligados: string[] };
+
+async function extrasDosSites(ids: number[]): Promise<Map<number, ExtrasSite>> {
+  const mapa = new Map<number, ExtrasSite>();
   if (!ids.length) return mapa;
-  try {
-    const linhas = await query<{ id: number; eventos_custom: string | null }>(
-      `SELECT id, eventos_custom FROM trakeamento_controle.paginas_sites
-        WHERE id IN (${ids.map(() => '?').join(',')})`,
-      ids,
-    );
-    for (const l of linhas) mapa.set(l.id, leRegras(l.eventos_custom));
-  } catch (erro) {
-    if (!faltaColunaEventos(erro)) throw erro;
+  const onde = `WHERE id IN (${ids.map(() => "?").join(",")})`;
+  type L = {
+    id: number;
+    eventos_custom?: string | null;
+    eventos_desligados?: string | null;
+  };
+  // Cada coluna opcional tem a sua migração: tenta com as duas e, se uma
+  // faltar, repete só com a que existe.
+  const tentativas = [
+    "eventos_custom, eventos_desligados",
+    "eventos_custom, NULL AS eventos_desligados",
+    "NULL AS eventos_custom, eventos_desligados",
+    "NULL AS eventos_custom, NULL AS eventos_desligados",
+  ];
+  for (const colunas of tentativas) {
+    try {
+      const linhas = await query<L>(
+        `SELECT id, ${colunas} FROM trakeamento_controle.paginas_sites ${onde}`,
+        ids,
+      );
+      for (const l of linhas) {
+        mapa.set(l.id, {
+          regras: leRegras(l.eventos_custom ?? null),
+          desligados: leDesligados(l.eventos_desligados),
+        });
+      }
+      return mapa;
+    } catch (erro) {
+      if (!faltaColunaEventos(erro) && !faltaColunaDesligados(erro)) throw erro;
+    }
   }
   return mapa;
 }
 
-function semToken({ webhook_token: _token, ...site }: SitePaginaComToken): SitePagina {
+function semToken({
+  webhook_token: _token,
+  ...site
+}: SitePaginaComToken): SitePagina {
   void _token;
   return site;
 }
 
 /** 24 caracteres base64url. Curta o bastante para caber confortável na tag. */
 export function novaChaveSite(): string {
-  return randomBytes(18).toString('base64url');
+  return randomBytes(18).toString("base64url");
 }
 
 /** 64 caracteres hexadecimais: 256 bits, fora do alcance de tentativa. */
 export function novoTokenWebhook(): string {
-  return randomBytes(32).toString('hex');
+  return randomBytes(32).toString("hex");
 }
 
 /** Formato de `site_key`. Conferido antes de ir ao banco. */
 export function ehChaveSite(v: unknown): v is string {
-  return typeof v === 'string' && /^[A-Za-z0-9_-]{16,32}$/.test(v);
+  return typeof v === "string" && /^[A-Za-z0-9_-]{16,32}$/.test(v);
 }
 
 /** Sites de um cliente, com o token. Só para a tela do administrador. */
-export async function listaSitesComToken(clientDb: string): Promise<SitePaginaComToken[]> {
+export async function listaSitesComToken(
+  clientDb: string,
+): Promise<SitePaginaComToken[]> {
   const nome = sanitizaNomeBanco(clientDb);
   if (!nome) return [];
   const linhas = await comFallbackRolagem((colunas) =>
@@ -152,8 +194,11 @@ export async function listaSitesComToken(clientDb: string): Promise<SitePaginaCo
     ),
   );
   const sites = linhas.map(deLinha);
-  const eventos = await eventosDosSites(sites.map((s) => s.id));
-  for (const s of sites) s.eventos = eventos.get(s.id) ?? [];
+  const extras = await extrasDosSites(sites.map((s) => s.id));
+  for (const s of sites) {
+    s.eventos = extras.get(s.id)?.regras ?? [];
+    s.desligados = extras.get(s.id)?.desligados ?? [];
+  }
   return sites;
 }
 
@@ -173,7 +218,7 @@ export async function listaSites(clientDb: string): Promise<SitePagina[]> {
  * (ou na hora, no mesmo processo, porque as escritas limpam o cache).
  */
 const CACHE_MS = 60_000;
-const CHAVE_CACHE = Symbol.for('trakeamento.paginas.sites');
+const CHAVE_CACHE = Symbol.for("trakeamento.paginas.sites");
 const global = globalThis as unknown as {
   [CHAVE_CACHE]?: Map<string, { ate: number; site: SiteDaColeta | null }>;
 };
@@ -195,14 +240,18 @@ export function limpaCacheDeSites(): void {
  * O site dono de uma chave, com os dados do cliente. `null` se não
  * existe. Site inativo volta também — quem chama decide o que fazer.
  */
-export async function buscaSitePorChave(siteKey: string): Promise<SiteDaColeta | null> {
+export async function buscaSitePorChave(
+  siteKey: string,
+): Promise<SiteDaColeta | null> {
   if (!ehChaveSite(siteKey)) return null;
   const agora = Date.now();
   const guardado = cache.get(siteKey);
   if (guardado && guardado.ate > agora) return guardado.site;
 
   const linha = await comFallbackRolagem((colunas) =>
-    queryOne<Linha & { ad_account_id: string; meta_pixel_dataset_id: string | null }>(
+    queryOne<
+      Linha & { ad_account_id: string; meta_pixel_dataset_id: string | null }
+    >(
       `SELECT ${colunas}, a.ad_account_id, a.meta_pixel_dataset_id
          FROM trakeamento_controle.paginas_sites s
          JOIN trakeamento_controle.ad_accounts a ON a.client_db_name = s.client_db_name
@@ -212,7 +261,11 @@ export async function buscaSitePorChave(siteKey: string): Promise<SiteDaColeta |
     ),
   );
   const site = linha ? deLinha(linha) : null;
-  if (site) site.eventos = (await eventosDosSites([site.id])).get(site.id) ?? [];
+  if (site) {
+    const extras = (await extrasDosSites([site.id])).get(site.id);
+    site.eventos = extras?.regras ?? [];
+    site.desligados = extras?.desligados ?? [];
+  }
 
   if (cache.size > 5_000) cache.clear();
   cache.set(siteKey, { ate: agora + CACHE_MS, site });
@@ -231,11 +284,16 @@ export type DadosSite = {
  * o valor pedido é "desligado", que é o que a leitura já assume. Ligar o
  * recurso antes da migração sobe o erro, e a tela pede para rodá-la.
  */
-async function escreveComRolagem<T>(dados: DadosSite, com: () => Promise<T>, sem: () => Promise<T>): Promise<T> {
+async function escreveComRolagem<T>(
+  dados: DadosSite,
+  com: () => Promise<T>,
+  sem: () => Promise<T>,
+): Promise<T> {
   try {
     return await com();
   } catch (erro) {
-    if (!faltaColunaRolagem(erro) || dados.viewcontent_rolagem !== 0) throw erro;
+    if (!faltaColunaRolagem(erro) || dados.viewcontent_rolagem !== 0)
+      throw erro;
     return sem();
   }
 }
@@ -247,10 +305,20 @@ async function escreveComRolagem<T>(dados: DadosSite, com: () => Promise<T>, sem
  * nenhum cadastro antigo pareça ligado a um funil.
  */
 
-export async function criaSite(clientDb: string, dados: DadosSite): Promise<number> {
+export async function criaSite(
+  clientDb: string,
+  dados: DadosSite,
+): Promise<number> {
   const nome = sanitizaNomeBanco(clientDb);
-  if (!nome) throw new Error('Nome de banco de cliente inválido');
-  const base = [nome, dados.nome, novaChaveSite(), novoTokenWebhook(), dados.dominios.join(','), dados.ativo];
+  if (!nome) throw new Error("Nome de banco de cliente inválido");
+  const base = [
+    nome,
+    dados.nome,
+    novaChaveSite(),
+    novoTokenWebhook(),
+    dados.dominios.join(","),
+    dados.ativo,
+  ];
   const { insertId } = await escreveComRolagem(
     dados,
     () =>
@@ -279,7 +347,11 @@ export async function criaSite(clientDb: string, dados: DadosSite): Promise<numb
  * formulário adulterado com o id de um site de outro cliente não acha
  * linha nenhuma, em vez de editar o cadastro alheio.
  */
-export async function atualizaSite(clientDb: string, id: number, dados: DadosSite): Promise<boolean> {
+export async function atualizaSite(
+  clientDb: string,
+  id: number,
+  dados: DadosSite,
+): Promise<boolean> {
   const onde = [id, sanitizaNomeBanco(clientDb)];
   const { affectedRows } = await escreveComRolagem(
     dados,
@@ -289,7 +361,13 @@ export async function atualizaSite(clientDb: string, id: number, dados: DadosSit
             SET nome = ?, dominios = ?, kommo_pipeline_id = NULL, kommo_status_id = NULL,
                 envia_kommo = FALSE, ativo = ?, viewcontent_rolagem = ?
           WHERE id = ? AND client_db_name = ?`,
-        [dados.nome, dados.dominios.join(','), dados.ativo, dados.viewcontent_rolagem, ...onde],
+        [
+          dados.nome,
+          dados.dominios.join(","),
+          dados.ativo,
+          dados.viewcontent_rolagem,
+          ...onde,
+        ],
       ),
     () =>
       execute(
@@ -297,7 +375,7 @@ export async function atualizaSite(clientDb: string, id: number, dados: DadosSit
             SET nome = ?, dominios = ?, kommo_pipeline_id = NULL, kommo_status_id = NULL,
                 envia_kommo = FALSE, ativo = ?
           WHERE id = ? AND client_db_name = ?`,
-        [dados.nome, dados.dominios.join(','), dados.ativo, ...onde],
+        [dados.nome, dados.dominios.join(","), dados.ativo, ...onde],
       ),
   );
   limpaCache();
@@ -308,12 +386,36 @@ export async function atualizaSite(clientDb: string, id: number, dados: DadosSit
  * Grava a lista de eventos personalizados do site. Sem a coluna (migração
  * não rodou) o erro sobe e a ação avisa qual arquivo rodar.
  */
-export async function salvaEventosSite(clientDb: string, id: number, regras: RegraEvento[]): Promise<boolean> {
+export async function salvaEventosSite(
+  clientDb: string,
+  id: number,
+  regras: RegraEvento[],
+): Promise<boolean> {
   const { affectedRows } = await execute(
     `UPDATE trakeamento_controle.paginas_sites
         SET eventos_custom = ?
       WHERE id = ? AND client_db_name = ?`,
-    [regras.length ? JSON.stringify(regras) : null, id, sanitizaNomeBanco(clientDb)],
+    [
+      regras.length ? JSON.stringify(regras) : null,
+      id,
+      sanitizaNomeBanco(clientDb),
+    ],
+  );
+  limpaCache();
+  return affectedRows > 0;
+}
+
+/** Grava quais eventos automáticos ficam desligados no site. */
+export async function salvaDesligadosSite(
+  clientDb: string,
+  id: number,
+  desligados: string[],
+): Promise<boolean> {
+  const { affectedRows } = await execute(
+    `UPDATE trakeamento_controle.paginas_sites
+        SET eventos_desligados = ?
+      WHERE id = ? AND client_db_name = ?`,
+    [serializaDesligados(desligados), id, sanitizaNomeBanco(clientDb)],
   );
   limpaCache();
   return affectedRows > 0;
@@ -324,7 +426,10 @@ export async function salvaEventosSite(clientDb: string, id: number, regras: Reg
  * hora (ou em até um minuto em outro processo), então a URL nova precisa
  * ser recadastrada na plataforma de checkout.
  */
-export async function trocaTokenSite(clientDb: string, id: number): Promise<boolean> {
+export async function trocaTokenSite(
+  clientDb: string,
+  id: number,
+): Promise<boolean> {
   const { affectedRows } = await execute(
     `UPDATE trakeamento_controle.paginas_sites
         SET webhook_token = ?
@@ -340,9 +445,12 @@ export async function trocaTokenSite(clientDb: string, id: number): Promise<bool
  * cliente ficam: são histórico de campanha, e o painel continua
  * mostrando o que aconteceu enquanto o site existia.
  */
-export async function removeSite(clientDb: string, id: number): Promise<boolean> {
+export async function removeSite(
+  clientDb: string,
+  id: number,
+): Promise<boolean> {
   const { affectedRows } = await execute(
-    'DELETE FROM trakeamento_controle.paginas_sites WHERE id = ? AND client_db_name = ?',
+    "DELETE FROM trakeamento_controle.paginas_sites WHERE id = ? AND client_db_name = ?",
     [id, sanitizaNomeBanco(clientDb)],
   );
   limpaCache();
