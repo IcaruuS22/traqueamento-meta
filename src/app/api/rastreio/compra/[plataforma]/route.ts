@@ -1,3 +1,4 @@
+import { eventoFinanceiro, origemCompra } from '@/lib/origem-compra';
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { bateu } from '@/lib/auth/limite';
@@ -107,6 +108,19 @@ async function processa(req: Request, plataforma: string): Promise<Response> {
   const eventId = compra ? eventIdDaCompra(compra.pedido) : null;
   if (!compra || !eventId) return json(422, { ok: false, erro: 'formato de compra não reconhecido' });
   if (compra.situacao !== 'aprovada') {
+    const estado = plataforma === 'ggcheckout'
+      ? eventoFinanceiro(compra.statusPagamento ?? '', compra.evento) : null;
+    if (estado) {
+      const db = new BancoCliente(site.client_db_name);
+      const pedido = limpaPedido(compra.pedido);
+      await db.execute(
+        `INSERT INTO ${db.tabela('paginas_eventos')}
+           (site_id, event_name, event_id, order_id, plataforma, value, currency, capi_status, capi_error)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'SKIPPED', 'Registro financeiro interno')
+         ON DUPLICATE KEY UPDATE id = id`,
+        [site.id, estado, `gg_${site.id}_${estado}_${pedido}`, pedido, plataforma, compra.valor, compra.moeda],
+      );
+    }
     return json(200, { ok: true, ignorado: `evento ${compra.evento ?? compra.situacao}` });
   }
 
@@ -136,6 +150,15 @@ async function processa(req: Request, plataforma: string): Promise<Response> {
   });
   if (!novo) return json(200, { ok: true, repetido: true });
 
+  if (plataforma === 'ggcheckout' && origemCompra(site.desligados) === 'ggcheckout') {
+    await marcaCapiEvento(db, eventId, 'SKIPPED', 'Envio delegado ao ggCheckout');
+    return json(200, { ok: true, evento: eventId, capi: 'SKIPPED' });
+  }
+  if (compra.valor === null || compra.valor <= 0) {
+    await marcaCapiEvento(db, eventId, 'ERROR', 'Valor do pagamento ausente ou inválido');
+    return json(200, { ok: true, evento: eventId, capi: 'ERROR' });
+  }
+
   const cliente = customerId ? await contatoDoCliente(db, customerId) : null;
   const nome = separaNome(compra.nome);
   const userAgent = visitante?.user_agent ?? null;
@@ -146,7 +169,7 @@ async function processa(req: Request, plataforma: string): Promise<Response> {
 
   const customData: Record<string, unknown> = { currency: compra.moeda, order_id: limpaPedido(compra.pedido) };
   if (compra.valor !== null) customData.value = Math.round(compra.valor * 100) / 100;
-  if (compra.produto) customData.content_name = compra.produto;
+  if (compra.produto && plataforma !== 'ggcheckout') customData.content_name = compra.produto;
 
   const resultado = await enviaEventoSite(site.client_db_name, db, {
     eventName: 'Purchase',

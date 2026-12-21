@@ -1,3 +1,4 @@
+import { confirmaRecebimento } from './origem-compra';
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { BancoCliente } from '@/lib/db/cliente';
@@ -341,6 +342,7 @@ export async function enviaEventoSite(
     payload,
   );
 
+  const falha = erro ?? (confirmaRecebimento(resposta) ? null : 'Meta não confirmou o recebimento do evento');
   if (evento.log) {
     const valor = Number(evento.customData.value);
     await gravaLog(db, {
@@ -352,7 +354,7 @@ export async function enviaEventoSite(
       customData: JSON.stringify(evento.customData),
       payload: JSON.stringify(payload),
       resposta: JSON.stringify(resposta ?? {}),
-      erro,
+      erro: falha,
       actionSource: evento.actionSource,
       leadEventSource: evento.log.leadEventSource,
       eventSourceUrl: evento.eventSourceUrl,
@@ -361,7 +363,7 @@ export async function enviaEventoSite(
     });
   }
 
-  return erro ? { enviado: false, motivo: erro } : { enviado: true, event_id: evento.eventId };
+  return falha ? { enviado: false, motivo: falha } : { enviado: true, event_id: evento.eventId };
 }
 
 /**

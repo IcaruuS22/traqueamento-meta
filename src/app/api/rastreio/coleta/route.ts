@@ -1,3 +1,4 @@
+import { origemCompra } from '@/lib/origem-compra';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { bateu } from '@/lib/auth/limite';
@@ -167,6 +168,10 @@ async function processa(req: Request, h: Record<string, string>): Promise<Respon
   }
 
   const cd = dadosPersonalizados(p.cd);
+  if (p.ev === 'Purchase') {
+    if (origemCompra(site.desligados) !== 'padrao') return resposta(204, h);
+    if (!eventIdDaCompra(cd.order_id)) return resposta(400, h, 'pedido obrigatório');
+  }
   // Compra com número de pedido usa o mesmo id do webhook da plataforma:
   // a que chegar depois é descartada como repetida.
   const eventId = p.ev === 'Purchase' && cd.order_id ? eventIdDaCompra(cd.order_id) : p.id;

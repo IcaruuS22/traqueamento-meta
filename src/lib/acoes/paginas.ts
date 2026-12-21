@@ -190,8 +190,14 @@ export async function acaoSalvarEventosAutomaticos(_estado: EstadoFormulario, fo
     .safeParse({ client_db: form.get('client_db'), id: form.get('id') });
   if (!parsed.success) return { erro: 'Dados inválidos' };
 
+  const origem = form.get('origem_compra');
+  if (!['ggcheckout', 'webhook', 'padrao'].includes(String(origem))) {
+    return { erro: 'Atualize a página e escolha a origem das compras.' };
+  }
   const ligados = new Set(form.getAll('ligado').map(String));
-  const desligados = EVENTOS_AUTOMATICOS.map((e) => e.nome).filter((n) => !ligados.has(n));
+  const desligados: string[] = EVENTOS_AUTOMATICOS.map((e) => e.nome).filter((n) => !ligados.has(n));
+  if (origem !== 'padrao') desligados.push('Purchase');
+  if (origem === 'ggcheckout') desligados.push('PurchaseGG');
 
   const conta = await buscaAdAccount(parsed.data.client_db);
   if (!conta) return { erro: 'Cliente não encontrado no catálogo.' };
@@ -217,9 +223,7 @@ export async function acaoSalvarEventosAutomaticos(_estado: EstadoFormulario, fo
 
   revalidaTelas(conta.client_db_name);
   return {
-    sucesso: desligados.length
-      ? `Salvo. Desligados: ${desligados.join(', ')}. Vale em até cinco minutos, sem mexer na tag.`
-      : 'Salvo. Todos os eventos automáticos ficam ligados.',
+    sucesso: 'Configuração salva. A tag pode levar até cinco minutos para atualizar.',
   };
 }
 

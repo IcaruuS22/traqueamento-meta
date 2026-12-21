@@ -1,5 +1,6 @@
 'use client';
 
+import { origemCompra } from '@/lib/origem-compra';
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import {
   acaoExcluirSite,
@@ -432,6 +433,15 @@ export function EventosAutomaticos({
         recusa o que chegar. O valor da compra continua vindo do webhook do checkout.
       </p>
       <div className="space-y-2">
+        <label className="block mb-4">
+          <span className={ROTULO}>Quem envia a compra à Meta?</span>
+          <select className="field" name="origem_compra" defaultValue={origemCompra(desligados)}>
+            <option value="padrao">Compatibilidade · navegador com pedido ou webhook</option>
+            <option value="ggcheckout">ggCheckout · registrar os pagamentos aqui sem reenviar</option>
+            <option value="webhook">Somente esta ferramenta · webhook aprovado</option>
+          </select>
+          <span className="block text-xs mt-2">Mantenha o webhook ativo. Se a integração nativa do ggCheckout envia Purchase, escolha ggCheckout. A opção exclusiva exige desligar o envio nativo no checkout.</span>
+        </label>
         {EVENTOS_AUTOMATICOS.map((e) => (
           <label key={e.nome} className="flex items-start gap-2 text-sm">
             <input

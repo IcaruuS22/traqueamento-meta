@@ -613,7 +613,8 @@ const FONTE = String.raw`(function (w, d) {
     o = o || {};
     var pedido = String(o.order_id || o.pedido || '').replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 80);
     // Recarregar a página de obrigado não conta a venda de novo.
-    if (pedido && guarda('_trk_compra_' + pedido)) return;
+    if (!pedido) return;
+    if (guarda('_trk_compra_' + pedido)) return;
     if (pedido) guarda('_trk_compra_' + pedido, '1');
     return evento('Purchase', { cd: personalizados(o) }, pedido ? 'site_purchase_' + pedido : null);
   }

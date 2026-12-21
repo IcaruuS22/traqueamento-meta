@@ -422,6 +422,7 @@ export type SituacaoCompra = 'aprovada' | 'reembolsada' | 'outra';
 
 export type CompraNormalizada = {
   situacao: SituacaoCompra;
+  statusPagamento?: string;
   /** Nome do evento como a plataforma mandou, para o log. */
   evento: string | null;
   pedido: string;
@@ -601,6 +602,7 @@ function leGgcheckout(corpo: Obj): CompraNormalizada | null {
     situacao,
     evento,
     pedido,
+    statusPagamento: status,
     valor: numeroMonetario(pagamento.amount),
     moeda: moeda(pagamento.currency ?? corpo.currency),
     email: normalizaEmail(comprador.email),
@@ -616,8 +618,7 @@ function leGgcheckout(corpo: Obj): CompraNormalizada | null {
 /**
  * Formato genérico, para checkout próprio ou plataforma sem adaptador
  * (via Zapier, Make, n8n). Aceita nomes em português e em inglês. Sem
- * `status`, a compra é tratada como aprovada: quem manda para cá é quem
- * decidiu que aquilo é uma venda.
+ * `status`, a compra é ignorada.
  */
 function leGenerico(corpo: Obj): CompraNormalizada | null {
   const pedido = texto(corpo.order_id ?? corpo.pedido ?? corpo.transaction ?? corpo.id, 120);
@@ -625,7 +626,7 @@ function leGenerico(corpo: Obj): CompraNormalizada | null {
 
   const status = String(corpo.status ?? '').trim().toLowerCase();
   let situacao: SituacaoCompra = 'outra';
-  if (!status || ['approved', 'paid', 'aprovado', 'aprovada', 'pago', 'paga', 'complete', 'completed'].includes(status)) {
+  if (['approved', 'paid', 'aprovado', 'aprovada', 'pago', 'paga', 'complete', 'completed'].includes(status)) {
     situacao = 'aprovada';
   } else if (['refunded', 'reembolsado', 'reembolsada', 'chargeback', 'estornado', 'estornada'].includes(status)) {
     situacao = 'reembolsada';

@@ -143,7 +143,7 @@ Valores aceitam número ou texto (`"1.297,90"` e `"1297.90"` dão o mesmo result
 
 ### Compra pela página de obrigado
 
-Use só quando o checkout não tiver webhook. Com `order_id`, recarregar a página não conta a venda de novo, e se o webhook da plataforma chegar depois com o mesmo número de pedido a Meta recebe um único Purchase (event_id `site_purchase_<pedido>`). **Sem `order_id` não há como deduplicar.**
+Use só quando o checkout não tiver webhook. Com `order_id`, recarregar a página não conta a venda de novo, e se o webhook da plataforma chegar depois com o mesmo número de pedido a Meta recebe um único Purchase (event_id `site_purchase_<pedido>`). **Sem identificador de pedido, o script ignora a compra.**
 
 Compra vinda do navegador pode ser forjada por quem abrir o console. Onde houver webhook, prefira o webhook.
 
@@ -191,7 +191,7 @@ JSON com, no mínimo, o pedido:
 }
 ```
 
-Sem `status` conta como venda aprovada (`approved`, `paid`, `completed` e afins também). Qualquer outro status — `pending`, `waiting_payment`, `refunded`, `chargeback` — recebe resposta 200 e é ignorado: nada é gravado e nada vai à Meta. Isso vale para todas as plataformas; por isso basta cadastrar os eventos de compra aprovada.
+No formato genérico, informe um `status` explícito de aprovação (`approved`, `paid`, `completed` e afins também). Qualquer outro status — `pending`, `waiting_payment`, `refunded`, `chargeback` — recebe resposta 200 e é ignorado: nenhum Purchase é enviado. No ggCheckout, habilite também notificações de pagamentos pendentes, expirados, reembolsados e contestados para acompanhar o histórico interno.
 
 Reembolso **não** desfaz o Purchase já enviado à Meta (a Conversions API não tem estorno); a receita do painel também não é descontada.
 
@@ -221,3 +221,14 @@ Com mais de um site, Métricas e Últimos Eventos filtram por site. Nenhum token
 - **LGPD:** banner de consentimento e política de privacidade são responsabilidade do dono do site. Para respeitar o consentimento, carregue a tag só depois do aceite.
 - **Adaptadores Hotmart e Kiwify** seguem a documentação pública das plataformas; valide com uma compra de teste (ou o botão de teste de webhook) antes de confiar nos números.
 - **Sem CRM:** o lead da página fica só no banco do cliente e na Meta. Nada é criado no Kommo; se o cliente precisar do lead no CRM, isso é uma integração à parte.
+
+
+## Conciliação do ggCheckout
+
+Em Links e instalação, abra Eventos automáticos do site e escolha quem envia a compra. A opção exige a coluna eventos_desligados da migração de eventos automáticos. Sites existentes continuam em compatibilidade até a escolha explícita.
+
+- Com a CAPI nativa ligada para Purchase, escolha ggCheckout e mantenha o webhook. O app registra a venda como delegada. Essa marca não comprova a entrega pelo checkout.
+- Para usar somente o webhook, desative o Purchase nativo e escolha Somente esta ferramenta. Em ambos os modos o script bloqueia compras do navegador após a atualização da tag (até cinco minutos).
+- A mudança vale para novos pedidos. Nunca reenvie compras antigas sem conciliar seus identificadores. Compare o mesmo dataset, período e fuso. Confira um pagamento, uma expiração e a repetição de cada webhook. Espere uma compra e um registro interno de expiração.
+- Em Eventos, Transações lista as mudanças de estado recebidas por webhook. Receita bruta não desconta estornos. Transações anteriores à instalação não são importadas.
+- Para integrações genéricas, passe status explícito antes de atualizar. Sem status, o evento será ignorado.

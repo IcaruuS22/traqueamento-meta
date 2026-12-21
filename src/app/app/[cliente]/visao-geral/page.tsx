@@ -1,3 +1,6 @@
+import { vendasDoSite } from "@/lib/db/paginas";
+import { lacunaDeEsquema } from "@/lib/db/pool";
+import { fmtInt, fmtBRL } from "@/lib/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireClientAccessPagina } from "@/lib/auth/guard";
@@ -237,11 +240,15 @@ export default async function PaginaVisaoGeral({
   // entre si, então vão juntas em vez de em série. As métricas ficam
   // resolvidas antes do JSX — o corpo é um Server Component síncrono que só
   // recebe os dados prontos, sem promise cruzando fronteira de componente.
-  const [metricas, visiveis, minimo, verba] = await Promise.all([
+  const [metricas, visiveis, minimo, verba, vendas] = await Promise.all([
     buscaMetricas(db, periodo),
     visibilidadeMetricas(conta.client_db_name),
     primeiroLeadEm(db),
     canal === "geral" ? buscaVerbaDoInicio(conta.client_db_name, db) : null,
+    canal === "geral" ? vendasDoSite(db, periodo).catch((erro) => {
+      if (lacunaDeEsquema(erro)) return null;
+      throw erro;
+    }) : null,
   ]);
 
   // Período e canal acompanham a paginação de "Últimos leads"; o resto da
@@ -289,6 +296,15 @@ export default async function PaginaVisaoGeral({
         </>
       ) : null}
 
+      {vendas && vendas.compras > 0 && (
+        <Card titulo="Vendas do site" descricao="Pedidos registrados no período, separados das conversões comerciais." className="mb-4">
+          <div className="kpi-grid">
+            <KpiCard rotulo="Compras" valor={fmtInt(vendas.compras)} dica="Um registro por identificador de compra." />
+            <KpiCard rotulo="Receita bruta" valor={fmtBRL(vendas.receita)} dica="Antes de taxas e estornos." />
+            <KpiCard rotulo="Ticket médio" valor={fmtBRL(vendas.receita / vendas.compras)} dica="Receita por pedido." />
+          </div>
+        </Card>
+      )}
       <CorpoMetricas
         metricas={metricas}
         periodo={periodo}
