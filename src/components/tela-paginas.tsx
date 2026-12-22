@@ -32,10 +32,14 @@ import { SeletorPeriodo } from '@/components/seletores';
 
 const ROTULO_EVENTO: Record<string, string> = {
   PageView: 'Visita',
-  ViewContent: 'Conteúdo',
-  Lead: 'Lead',
-  InitiateCheckout: 'Checkout',
+  ViewContent: 'Visualização de conteúdo',
+  Lead: "Lead capturado",
+  InitiateCheckout: "Checkout iniciado",
   Purchase: 'Compra',
+  PaymentExpired: 'Pagamento expirado',
+  PaymentPending: 'Pagamento pendente',
+  PaymentRefunded: 'Reembolso',
+  PaymentChargeback: 'Contestação',
 };
 
 const ROTULO_CAPI: Record<string, { texto: string; classe: string }> = {
@@ -121,6 +125,8 @@ export async function TelaPaginas({
     channel: 'geral',
   });
 
+  const filtro = secao === 'eventos' ? um('filtro') : '';
+  const antes = Number(um('antes'));
   let sites: SitePagina[] = [];
   let painel: PainelPaginas | null = null;
   let campanhasMeta: CampanhaMeta[] | null = null;
@@ -131,7 +137,7 @@ export async function TelaPaginas({
     // virar filtro que nunca casa.
     const pedido = Number(um('site'));
     const siteId = sites.some((s) => s.id === pedido) ? pedido : null;
-    painel = await buscaPainelPaginas(db, periodo, siteId);
+    painel = await buscaPainelPaginas(db, periodo, siteId, filtro, Number.isSafeInteger(antes) && antes > 0 ? antes : 0);
     if (secao === 'metricas') campanhasMeta = await buscaCampanhasMeta(db, periodo, siteId);
   } catch (erro) {
     if (!lacunaDeEsquema(erro)) throw erro;
@@ -194,6 +200,12 @@ export async function TelaPaginas({
   }
 
   const t = painel.totais;
+  function linkEventos(tipo = '', cursor = 0) {
+    const url = new URL(hrefSite(siteAtual, 'eventos'), 'https://local');
+    if (tipo) url.searchParams.set('filtro', tipo);
+    if (cursor) url.searchParams.set('antes', String(cursor));
+    return url.pathname + url.search;
+  }
 
   return (
     <>
@@ -223,25 +235,16 @@ export async function TelaPaginas({
       ) : null}
 
       {painel.errosCapi > 0 ? (
-        <p className="mb-4 rounded-[var(--radius-control)] bg-red-50 px-3 py-2 text-sm text-red-700">
-          {fmtInt(painel.errosCapi)} evento(s) do período não chegaram à Meta pela Conversions API.
-          {secao === 'eventos' ? (
-            'O motivo aparece passando o mouse sobre “Erro” na lista abaixo.'
-          ) : (
-            <>
-              O motivo aparece em{' '}
-              <Link href={hrefSite(siteAtual, 'eventos')} className="underline">
-                Últimos Eventos
-              </Link>
-              .
-            </>
-          )}
-        </p>
+        <details className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm">
+          <summary className="cursor-pointer">{fmtInt(painel.errosCapi)} eventos sem confirmação da Meta · Ver motivos</summary>
+          {painel.falhas.map((f,i) => <p className="my-2 break-words" key={i}>{f.n} × {f.event_name} — {f.motivo}</p>)}
+          <Link className="underline" href={linkEventos('erros')}>Abrir eventos com falha</Link>
+        </details>
       ) : null}
 
       {secao === 'metricas' ? (
       <>
-      <div className="kpi-grid">
+      <div className="kpi-grid" style={{gridTemplateColumns: "repeat(auto-fit,minmax(min(100%, 175px),1fr))"}}>
         <KpiCard
           rotulo="Visitantes"
           valor={fmtInt(t.visitantes)}
@@ -268,6 +271,10 @@ export async function TelaPaginas({
           dica="Soma do valor das compras aprovadas, como a plataforma informou (sem descontar taxa)."
         />
         <KpiCard
+          rotulo="Ticket médio" valor={t.compras ? fmtBRL(t.receita / t.compras) : '—'} dica="Receita por compra." />
+        <KpiCard
+          rotulo="Compras / checkout" valor={taxa(t.compras, t.checkouts)} dica="Pedidos por visitante que iniciou checkout." />
+        <KpiCard
           rotulo="Conversão do site"
           valor={taxa(t.compras, t.visitantes)}
           dica="Compras divididas por visitantes."
@@ -279,7 +286,7 @@ export async function TelaPaginas({
           id="funil-paginas"
           itens={[
             { label: 'Visitantes', count: t.visitantes },
-            { label: 'Leads', count: t.leads },
+            ...(t.leads ? [{ label: 'Leads', count: t.leads }] : []),
             { label: 'Checkout', count: t.checkouts },
             { label: 'Compras', count: t.compras },
           ]}
@@ -311,16 +318,22 @@ export async function TelaPaginas({
       ) : (
       <Card
         titulo="Últimos eventos"
-        descricao="Os 50 mais recentes, sem as visitas. Coluna Meta: se o evento chegou pela Conversions API."
+        descricao="Abra o evento para conferir o pedido, o identificador e o motivo do status."
       >
+        <nav className="flex flex-wrap gap-4 py-3 text-sm">
+          {(['','compras','transacoes','erros']).map((tipo,i) => <Link key={tipo} className={(filtro ?? '') === tipo ? 'font-semibold underline underline-offset-4' : ''} href={linkEventos(tipo)}>{['Atividade','Compras','Transações','Falhas da API'][i]}</Link>)}
+          {painel.recentes.length > 50 && <Link href={linkEventos(filtro,painel.recentes[49].id)}>Próximos 50 →</Link>}
+        </nav>
         {painel.recentes.length ? (
           <Tabela colunas={['Quando', 'Evento', 'Pessoa', 'Página', 'Valor', 'Origem', 'Meta']}>
-            {painel.recentes.map((e, i) => {
+            {painel.recentes.slice(0,50).map((e, i) => {
               const capi = ROTULO_CAPI[e.capi_status] ?? { texto: e.capi_status, classe: '' };
               return (
                 <tr key={`${e.created_at}-${i}`}>
                   <td className="whitespace-nowrap">{fmtDataHora(e.created_at)}</td>
-                  <td>{ROTULO_EVENTO[e.event_name] ?? e.event_name}</td>
+                  <td><details><summary className="cursor-pointer">{ROTULO_EVENTO[e.event_name] ?? e.event_name}</summary>
+                    <div className="text-xs break-all">{e.event_name} · {e.event_id}<br/>{e.order_id} {e.plataforma}<br/>{e.capi_error}</div>
+                  </details></td>
                   <td>{ouTraco(e.nome)}</td>
                   <td className="max-w-[220px] truncate" title={e.page_path ?? undefined}>
                     {e.page_path ?? (e.plataforma ? `webhook ${e.plataforma}` : '-')}
@@ -330,14 +343,14 @@ export async function TelaPaginas({
                     {ouTraco([e.utm_source, e.utm_campaign].filter(Boolean).join(' / '))}
                   </td>
                   <td className={capi.classe} title={e.capi_error ?? undefined}>
-                    {capi.texto}
+                    {e.capi_error === "Envio delegado ao ggCheckout" ? "Via ggCheckout" : e.capi_error === "Registro financeiro interno" ? "Interno" : capi.texto}
                   </td>
                 </tr>
               );
             })}
           </Tabela>
         ) : (
-          <Vazio>Nenhum lead, checkout ou compra no período.</Vazio>
+          <Vazio>Nenhum evento para este filtro.</Vazio>
         )}
       </Card>
       )}

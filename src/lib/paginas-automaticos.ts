@@ -4,7 +4,7 @@
  *
  * Guardamos só o que está DESLIGADO: um site sem a configuração (ou um
  * banco sem a migração) segue mandando tudo, como sempre mandou. Purchase
- * não entra aqui porque não nasce no script, e sim no webhook do checkout.
+ * bloqueia a compra pelo navegador e PurchaseGG delega a CAPI ao ggCheckout.
  */
 export const EVENTOS_AUTOMATICOS = [
   {
@@ -39,7 +39,7 @@ export function leDesligados(texto: string | null | undefined): string[] {
       texto
         .split(",")
         .map((t) => t.trim())
-        .filter((t) => NOMES.includes(t)),
+        .filter((t) => NOMES.includes(t) || t === "Purchase" || t === "PurchaseGG"),
     ),
   ];
 }

@@ -243,8 +243,9 @@ describe('webhooks de compra', () => {
     assert.equal(leCompra('ggcheckout', { event: 'pix.paid', payment: {} }), null);
   });
 
-  test('genérico: sem status é venda, pendente não é', () => {
-    const c = leCompra('generico', { order_id: 'G1', value: '1.297,90', email: 'a@b.com', phone: '(11) 97777-6666' });
+  test('genérico exige confirmação explícita', () => {
+    assert.equal(leCompra('generico', { order_id: 'G1' })?.situacao, 'outra');
+    const c = leCompra('generico', { status: 'paid', order_id: 'G1', value: '1.297,90', email: 'a@b.com', phone: '(11) 97777-6666' });
     assert.equal(c?.situacao, 'aprovada');
     assert.equal(c?.valor, 1297.9);
     assert.equal(c?.telefone, '5511977776666');
@@ -261,6 +262,7 @@ type Beacon = { url: string; corpo: Promise<Record<string, unknown>> };
 
 /** Roda o script num DOM mínimo e devolve o que dá para inspecionar. */
 function rodaScript(opcoes: {
+  desligados?: string[];
   pixel?: string | null;
   href?: string;
   cookies?: Record<string, string>;
@@ -351,6 +353,7 @@ function rodaScript(opcoes: {
     endpoint: 'https://painel.test/api/rastreio/coleta',
     chave: 'chave123',
     pixel: opcoes.pixel ?? null,
+    desligados: opcoes.desligados,
     rolagem: opcoes.rolagem,
   });
   new vm.Script(codigo).runInContext(vm.createContext(janela));
@@ -437,8 +440,15 @@ describe('script da página', () => {
     assert.equal((lead.dados as Record<string, unknown>).email, 'fila@ex.com');
   });
 
+  test('modo webhook não permite compra pela tag mesmo com pedido', () => {
+    const { beacons, trk } = rodaScript({ desligados: ['Purchase'] });
+    trk('purchase', { order_id: 'PED1', value: 10 });
+    assert.equal(beacons.length, 1);
+  });
+
   test('compra usa o event_id do pedido e não repete ao recarregar', async () => {
     const { beacons, trk } = rodaScript();
+    trk('purchase', { value: 10 });
     trk('purchase', { order_id: 'PED 1', value: '1.297,90' });
     trk('purchase', { order_id: 'PED 1', value: '1.297,90' });
     assert.equal(beacons.length, 2);

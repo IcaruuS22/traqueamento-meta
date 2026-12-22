@@ -1,7 +1,7 @@
 import 'server-only';
 import type { BancoCliente } from '@/lib/db/cliente';
 import { lacunaDeEsquema, queryOne } from '@/lib/db/pool';
-import { condicaoData, condicaoTimestamp, type Periodo } from '@/lib/periodo';
+import { condicaoData, type Periodo } from '@/lib/periodo';
 import { dddDoTelefone } from '@/lib/paginas-web';
 
 /**
@@ -383,6 +383,9 @@ export type Totais = {
 export type LinhaAgrupada = Totais & { chave: string };
 
 export type EventoRecente = {
+  id: number;
+  order_id: string | null;
+  event_id: string;
   created_at: string;
   event_name: string;
   page_path: string | null;
@@ -400,6 +403,7 @@ export type EventoRecente = {
 export type PainelPaginas = {
   totais: Totais;
   errosCapi: number;
+  falhas: {event_name: string; motivo: string; n: number}[];
   porCampanha: LinhaAgrupada[];
   porPagina: LinhaAgrupada[];
   recentes: EventoRecente[];
@@ -436,17 +440,21 @@ export async function buscaPainelPaginas(
   db: BancoCliente,
   periodo: Periodo,
   siteId: number | null,
+  filtro = '',
+  antes = 0,
 ): Promise<PainelPaginas> {
   const t = db.tabela('paginas_eventos');
-  const tempo = condicaoTimestamp('e.created_at', periodo.inicioSec, periodo.fimSec);
+  const tempo = intervaloEventos('e.created_at', periodo);
   const condicoes = [tempo.sql, siteId ? 'e.site_id = ?' : ''].filter(Boolean);
   const where = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
   const params: (string | number)[] = [...tempo.params, ...(siteId ? [siteId] : [])];
 
   const [totais, erros, porCampanha, porPagina, recentes] = await Promise.all([
     db.queryOne<LinhaSomas>(`SELECT ${SOMAS} FROM ${t} e ${where}`, params),
-    db.queryOne<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM ${t} e ${where ? `${where} AND` : 'WHERE'} e.capi_status = 'ERROR'`,
+    db.query<PainelPaginas['falhas'][number]>(
+      `SELECT event_name, COALESCE(capi_error,'Sem detalhe') AS motivo, COUNT(*) AS n FROM ${t} e
+        ${where ? `${where} AND` : 'WHERE'} e.capi_status = 'ERROR'
+        GROUP BY event_name, motivo ORDER BY n DESC`,
       params,
     ),
     db.query<LinhaSomas & { chave: string }>(
@@ -470,21 +478,23 @@ export async function buscaPainelPaginas(
       params,
     ),
     db.query<EventoRecente>(
-      `SELECT e.created_at, e.event_name, e.page_path, e.value, e.currency, e.plataforma,
+      `SELECT e.id, e.order_id, e.event_id, e.created_at, e.event_name, e.page_path, e.value, e.currency, e.plataforma,
               e.utm_source, e.utm_campaign, e.capi_status, e.capi_error, e.customer_id,
               NULLIF(TRIM(CONCAT_WS(' ', c.first_name, c.last_name)), '') AS nome
          FROM ${t} e
          LEFT JOIN ${db.tabela('customers')} c ON c.id = e.customer_id
-         ${where ? `${where} AND` : 'WHERE'} e.event_name <> 'PageView'
+         ${where ? `${where} AND` : 'WHERE'} ${filtro === 'erros' ? "e.capi_status = 'ERROR'" : filtro === 'transacoes' ? "e.plataforma IS NOT NULL" : filtro === 'compras' ? "e.event_name = 'Purchase'" : "e.event_name <> 'PageView'"}
+          ${antes ? 'AND e.id < ?' : ''}
         ORDER BY e.id DESC
-        LIMIT 50`,
-      params,
+        LIMIT 51`,
+      antes ? [...params, antes] : params,
     ),
   ]);
 
   return {
     totais: numeros(totais),
-    errosCapi: Number(erros?.n ?? 0),
+    errosCapi: erros.reduce((n, e) => n + Number(e.n), 0),
+    falhas: erros,
     porCampanha: porCampanha.map((l) => ({ chave: l.chave, ...numeros(l) })),
     porPagina: porPagina.map((l) => ({ chave: l.chave, ...numeros(l) })),
     recentes: recentes.map((r) => ({ ...r, value: r.value === null ? null : Number(r.value) })),
@@ -543,7 +553,7 @@ export async function buscaCampanhasMeta(
     throw erro;
   }
 
-  const tempo = condicaoTimestamp('e.created_at', periodo.inicioSec, periodo.fimSec);
+  const tempo = intervaloEventos('e.created_at', periodo);
   const condicoes = [tempo.sql, siteId ? 'e.site_id = ?' : ''].filter(Boolean);
   const paginas = await db.query<LinhaSomas & { campanha_id: string | null; nome: string | null }>(
     `SELECT NULLIF(e.meta_campaign_id, '') AS campanha_id, NULLIF(e.utm_campaign, '') AS nome, ${SOMAS}
@@ -574,4 +584,23 @@ export async function buscaCampanhasMeta(
       receita: soma('receita'),
     };
   });
+}
+
+export async function vendasDoSite(db: BancoCliente, periodo: Periodo) {
+  const tempo = intervaloEventos('created_at', periodo);
+  const linha = await db.queryOne<{compras: number; receita: number}>(
+    `SELECT COUNT(*) AS compras, SUM(value) AS receita
+       FROM ${db.tabela('paginas_eventos')}
+      WHERE event_name = 'Purchase' ${tempo.sql ? `AND ${tempo.sql}` : ''}`, tempo.params);
+  return { compras: Number(linha?.compras ?? 0), receita: Number(linha?.receita ?? 0) };
+}
+
+// Converta os limites, preservando o índice de created_at para o MySQL.
+function intervaloEventos(coluna: 'created_at' | 'e.created_at', periodo: Periodo) {
+  const { inicioSec, fimSec } = periodo;
+  if (inicioSec === null) return { sql: '', params: [] };
+  const inicio = `${coluna} >= FROM_UNIXTIME(?)`;
+  return fimSec === null
+    ? { sql: inicio, params: [inicioSec] }
+    : { sql: `${inicio} AND ${coluna} < FROM_UNIXTIME(?)`, params: [inicioSec, fimSec] };
 }

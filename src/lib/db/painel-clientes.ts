@@ -48,7 +48,7 @@ export async function leSinais(db: BancoCliente, hoje: string): Promise<Sinais> 
  *
  * Venda é o lead em etapa marcada como conversão (CRM ou WhatsApp), a
  * mesma definição das métricas, mais as compras da página de vendas. O
- * mesmo lead conta uma vez só, venha de quantas fontes vier.
+ * lead não soma uma conversão comercial extra se já possui pedidos.
  */
 async function leadsEVendas(db: BancoCliente, mes: string) {
   const lacunas = new LacunasDeEsquema();
@@ -94,13 +94,12 @@ async function leadsEVendas(db: BancoCliente, mes: string) {
   );
 
   const compradores = new Set([...porCrm, ...porWhatsapp].map((l) => String(l.id)));
-  let semLead = 0;
+  // Um cliente pode pagar vários pedidos no mesmo mês.
   for (const { id } of porPagina) {
-    if (id === null) semLead += 1;
-    else compradores.add(String(id));
+    if (id !== null) compradores.delete(String(id));
   }
 
-  return { leads: Number(leads?.total) || 0, vendas: compradores.size + semLead };
+  return { leads: Number(leads?.total) || 0, vendas: compradores.size + porPagina.length };
 }
 
 export type LinhaPainel = {

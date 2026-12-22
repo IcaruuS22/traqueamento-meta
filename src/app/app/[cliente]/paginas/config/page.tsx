@@ -156,8 +156,8 @@ export default async function PaginaConfigPaginas({
               <details className="rounded-[var(--radius-control)] border p-3">
                 <summary className="cursor-pointer text-sm font-medium">
                   Eventos automáticos
-                  {site.desligados.length
-                    ? ` (${site.desligados.length} desligado(s))`
+                  {site.desligados.filter((nome) => !nome.startsWith('Purchase')).length
+                    ? ` (${site.desligados.filter((nome) => !nome.startsWith('Purchase')).length} desligado(s))`
                     : ""}
                 </summary>
                 <div className="pt-3">

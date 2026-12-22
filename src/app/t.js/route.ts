@@ -1,3 +1,4 @@
+import { origemCompra } from '@/lib/origem-compra';
 import { buscaSitePorChave } from '@/lib/db/paginas-sites';
 import { env } from '@/lib/env';
 import { montaScript, scriptVazio } from '@/lib/paginas-script';
@@ -54,7 +55,8 @@ export async function GET(req: Request) {
       pixel: site.meta_pixel_dataset_id,
       rolagem: site.viewcontent_rolagem,
       eventos: site.eventos,
-      desligados: site.desligados,
+      desligados: origemCompra(site.desligados) === 'padrao'
+        ? site.desligados : [...site.desligados, 'Purchase'],
     }),
     { headers: { ...CABECALHOS, 'Cache-Control': 'public, max-age=300' } },
   );
