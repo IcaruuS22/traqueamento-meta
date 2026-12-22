@@ -19,11 +19,10 @@ import {
   contatoDoFormulario,
   dadosPersonalizados,
   dominioPermitido,
-  ehEventIdPagina,
+  eventIdDaColeta,
   ehEventoPagina,
   ehFbc,
   ehFbp,
-  eventIdDaCompra,
   hostDe,
   ipDaRequisicao,
   limpaUrl,
@@ -168,9 +167,15 @@ async function processa(req: Request, h: Record<string, string>): Promise<Respon
 
   const cd = dadosPersonalizados(p.cd);
   // Compra com número de pedido usa o mesmo id do webhook da plataforma:
-  // a que chegar depois é descartada como repetida.
-  const eventId = p.ev === 'Purchase' && cd.order_id ? eventIdDaCompra(cd.order_id) : p.id;
-  if (!ehEventIdPagina(eventId)) return resposta(400, h, 'event_id inválido');
+  // a que chegar depois é descartada como repetida. Compra sem pedido não
+  // é aceita (duplicaria a venda na Meta), e o prefixo de compra é reservado.
+  const definido = eventIdDaColeta(p.ev, cd.order_id, p.id);
+  if ('recusa' in definido) {
+    // Tag antiga sem pedido: 204 para ela não tratar como erro.
+    if (definido.recusa === 'sem_pedido') return resposta(204, h);
+    return resposta(400, h, 'event_id inválido');
+  }
+  const eventId = definido.id;
 
   const db = new BancoCliente(site.client_db_name);
   const origem = origemDaUrl(p.url);

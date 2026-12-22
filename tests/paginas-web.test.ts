@@ -9,6 +9,8 @@ import {
   dominioPermitido,
   ehEventIdPagina,
   ehFbp,
+  erroDaRespostaCapi,
+  eventIdDaColeta,
   eventIdDaCompra,
   leCompra,
   limpaUrl,
@@ -635,5 +637,40 @@ describe('script da página', () => {
     });
     assert.equal(janela.fbq, undefined);
     assert.equal(beacons.length, 1);
+  });
+});
+
+describe('event_id vindo do navegador', () => {
+  test('Purchase usa o id do pedido, ignorando o id do cliente', () => {
+    assert.deepEqual(eventIdDaColeta('Purchase', 'PED1', 'site_Purchase_abc'), { id: 'site_purchase_PED1' });
+  });
+
+  test('Purchase sem pedido é recusado', () => {
+    assert.deepEqual(eventIdDaColeta('Purchase', undefined, 'site_Purchase_abc'), { recusa: 'sem_pedido' });
+  });
+
+  test('outro evento não pode usar o prefixo reservado de compra', () => {
+    assert.deepEqual(eventIdDaColeta('Lead', undefined, 'site_purchase_PED1'), { recusa: 'id_reservado' });
+  });
+
+  test('evento comum mantém o id do cliente; id fora do padrão é recusado', () => {
+    assert.deepEqual(eventIdDaColeta('Lead', undefined, 'site_Lead_abc'), { id: 'site_Lead_abc' });
+    assert.deepEqual(eventIdDaColeta('Lead', undefined, 'qualquer'), { recusa: 'id_invalido' });
+  });
+});
+
+describe('resposta da Conversions API', () => {
+  test('sucesso só com events_received >= 1', () => {
+    assert.equal(erroDaRespostaCapi(true, 200, { events_received: 1, fbtrace_id: 'x' }), null);
+  });
+
+  test('HTTP 200 sem evento recebido é erro', () => {
+    assert.match(erroDaRespostaCapi(true, 200, { events_received: 0 }) ?? '', /events_received=0/);
+    assert.match(erroDaRespostaCapi(true, 200, {}) ?? '', /ausente/);
+  });
+
+  test('erro HTTP usa a mensagem da Meta, ou o status', () => {
+    assert.equal(erroDaRespostaCapi(false, 400, { error: { message: 'token inválido' } }), 'token inválido');
+    assert.equal(erroDaRespostaCapi(false, 502, {}), 'HTTP 502');
   });
 });

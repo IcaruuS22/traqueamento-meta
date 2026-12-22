@@ -124,6 +124,43 @@ export function eventIdDaCompra(pedido: unknown): string | null {
   return limpo ? `site_purchase_${limpo}` : null;
 }
 
+/**
+ * Erro da resposta da Conversions API, ou `null` se a Meta confirmou o evento.
+ * Status HTTP 200 não basta: o sucesso é `events_received >= 1`.
+ */
+export function erroDaRespostaCapi(ok: boolean, status: number, resposta: unknown): string | null {
+  const corpo = (resposta ?? {}) as { error?: { message?: string }; events_received?: unknown };
+  if (!ok) return corpo.error?.message || `HTTP ${status}`;
+  const recebidos = corpo.events_received;
+  if (typeof recebidos === 'number' && recebidos >= 1) return null;
+  return `Meta não confirmou o recebimento (events_received=${String(recebidos ?? 'ausente')})`;
+}
+
+/** Prefixo dos event_id de compra: só o pedido (webhook ou página de obrigado) pode usá-lo. */
+const PREFIXO_COMPRA = 'site_purchase_';
+
+/**
+ * `event_id` de um evento vindo do navegador, ou o motivo de recusa.
+ *
+ * - Purchase precisa de número de pedido. Sem ele o id seria aleatório e a
+ *   Meta contaria a venda duas vezes, uma pelo navegador e outra pelo webhook.
+ * - Nenhum outro evento pode usar o prefixo de compra: a chave do site é
+ *   pública, e quem escolhesse `site_purchase_<pedido>` reservaria o id e
+ *   faria o webhook da compra real ser descartado como repetido.
+ */
+export function eventIdDaColeta(
+  evento: string,
+  pedido: unknown,
+  idDoCliente: string,
+): { id: string } | { recusa: 'sem_pedido' | 'id_reservado' | 'id_invalido' } {
+  if (evento === 'Purchase') {
+    const id = eventIdDaCompra(pedido);
+    return id ? { id } : { recusa: 'sem_pedido' };
+  }
+  if (idDoCliente.startsWith(PREFIXO_COMPRA)) return { recusa: 'id_reservado' };
+  return ehEventIdPagina(idDoCliente) ? { id: idDoCliente } : { recusa: 'id_invalido' };
+}
+
 /* ------------------------------------------------------------------ */
 /* Domínios                                                            */
 /* ------------------------------------------------------------------ */

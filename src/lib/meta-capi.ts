@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { BancoCliente } from '@/lib/db/cliente';
+import { erroDaRespostaCapi } from '@/lib/paginas-web';
 import { buscaCredenciaisCliente } from '@/lib/db/cliente';
 import { leadVeioDeAnuncio } from '@/lib/db/conversas';
 import { buscaCredenciaisCapiWhatsapp } from '@/lib/db/whatsapp';
@@ -264,22 +265,18 @@ async function postaEventos(
   accessToken: string,
   payload: Record<string, unknown>,
 ): Promise<{ resposta: unknown; erro: string | null }> {
-  const url = new URL(`https://graph.facebook.com/${VERSAO_GRAPH_CAPI}/${datasetId}/events`);
-  url.searchParams.set('access_token', accessToken);
+  // O token vai no corpo, não na URL: URL costuma parar em log de proxy.
+  const url = `https://graph.facebook.com/${VERSAO_GRAPH_CAPI}/${datasetId}/events`;
 
   try {
     const r = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, access_token: accessToken }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const resposta = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      const detalhe = (resposta as { error?: { message?: string } })?.error?.message;
-      return { resposta, erro: detalhe || `HTTP ${r.status}` };
-    }
-    return { resposta, erro: null };
+    return { resposta, erro: erroDaRespostaCapi(r.ok, r.status, resposta) };
   } catch (e) {
     return { resposta: {}, erro: e instanceof Error ? e.message : 'falha de rede' };
   }
